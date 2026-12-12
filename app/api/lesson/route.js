@@ -241,9 +241,9 @@ chapters 3 to 4, line is the script index where the chapter starts, first chapte
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
 
-  const primaryModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
-  const fallbackModel = "llama-3.1-8b-instant";
-  const maxTokens = mode === "course" ? 6500 : 3000;
+  const primaryModel = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+  const fallbackModel = "openai/gpt-oss-20b";
+  const maxTokens = mode === "course" ? 4000 : 3000;
 
   async function callGroq(model, userPrompt, tokens = maxTokens) {
     const controller = new AbortController();
@@ -294,6 +294,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
   }
 
   let saw429 = false;
+  let lastDiag = { status: 0, model: primaryModel, reason: "unknown" };
   // One generation step with repair retry + fallback model. Used for a whole
   // small course, and for each batch of a big 8-lesson course, so no single
   // JSON answer is ever too large to finish cleanly.
@@ -309,22 +310,23 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
         ? `Your previous JSON was invalid or incomplete (${lastReason}). Return complete valid JSON only, same exact shape as requested. ${repairHint} Keep every string short. Fix every missing field.\nOriginal request:\n${promptText}\nPrevious output excerpt:\n${lastContent.slice(0, 5000)}`
         : promptText;
       const result = await callGroq(attempt.model, userPrompt, tokens);
-      if (result.errorStatus === 429) { saw429 = true; lastReason = "upstream_429"; continue; }
-      if (!result.content) { lastReason = `upstream_${result.errorStatus}`; continue; }
+      if (result.errorStatus === 429) { saw429 = true; lastReason = "upstream_429"; lastDiag = { status: 429, model: attempt.model, reason: "upstream" }; continue; }
+      if (!result.content) { lastReason = `upstream_${result.errorStatus}`; lastDiag = { status: result.errorStatus || 0, model: attempt.model, reason: "upstream" }; continue; }
       lastContent = result.content;
       let parsed;
       try { parsed = JSON.parse(result.content); }
       catch {
         const a = result.content.indexOf("{"), b = result.content.lastIndexOf("}");
-        if (a < 0 || b <= a) { lastReason = "json_parse"; continue; }
-        try { parsed = JSON.parse(result.content.slice(a, b + 1)); } catch { lastReason = "json_parse"; continue; }
+        if (a < 0 || b <= a) { lastReason = "invalid_json"; lastDiag = { status: 200, model: attempt.model, reason: result.finishReason === "length" ? "truncated" : "invalid_json" }; continue; }
+        try { parsed = JSON.parse(result.content.slice(a, b + 1)); } catch { lastReason = "invalid_json"; lastDiag = { status: 200, model: attempt.model, reason: result.finishReason === "length" ? "truncated" : "invalid_json" }; continue; }
       }
       const value = validate(parsed);
       if (value) return { value };
-      lastReason = result.finishReason === "length" ? "truncated" : "shape";
+      lastReason = result.finishReason === "length" ? "truncated" : "validation";
+      lastDiag = { status: 200, model: attempt.model, reason: lastReason };
       console.error("echoclass_generation_invalid", { attempt: attempt.label, model: attempt.model, mode, reason: lastReason, lessonCount });
     }
-    return { reason: lastReason };
+    return { reason: lastReason, diag: lastDiag };
   }
 
   const repairHint = mode === "course"
@@ -370,8 +372,8 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines, voic
     for (let from = 1; from <= lessonCount; from += batchSize) {
       const to = Math.min(from + batchSize - 1, lessonCount);
       const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 6 short lines, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
-      const batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 6500);
-      if (!batch.value) { batchOk = false; break; }
+      const batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 4000);
+      if (!batch.value) { batchOk = false; if (batch.diag) lastDiag = batch.diag; break; }
       if (from === 1) { title = batch.value.title; analysis = batch.value.analysis; }
       if (to === lessonCount) finalQuiz = batch.value.finalQuiz;
       rawLessons.push(...batch.value.rawLessons);
@@ -389,12 +391,13 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines, voic
     }, repairHint);
     if (single.value) return Response.json(single.value);
     var lastReason = single.reason || "unknown";
+    if (single.diag) lastDiag = single.diag;
   }
   if (saw429 && (typeof lastReason === "undefined" || String(lastReason).startsWith("upstream"))) {
-    return Response.json({ error: "Lesson maker is busy right now (free limit). Wait one minute, then tap Create again. The demo still works." }, { status: 429 });
+    return Response.json({ error: "Lesson maker is busy right now (free limit). Wait one minute, then tap Create again. The demo still works.", code: lastDiag }, { status: 429 });
   }
   return Response.json(
-    { error: mode === "course" ? "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again." : "Lesson maker could not finish a clear lesson this time, so we did not save it. Tap Create lesson again." },
+    { error: mode === "course" ? "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again." : "Lesson maker could not finish a clear lesson this time, so we did not save it. Tap Create lesson again.", code: lastDiag },
     { status: 502 }
   );
 }
