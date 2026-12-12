@@ -657,7 +657,7 @@ export default function Home() {
                   <li><span>2</span>What the Plant Makes</li>
                   <li><span>3</span>Why It Matters and Exam Shape</li>
                 </ol>
-                <p className="preview-note">Real voices from your phone or browser. Press play and hear Maya teach while Kavi asks student questions. Transcript and quiz follow along.</p>
+                <p className="preview-note">Real voices from your phone or browser. Press play and hear Maya teach with stories and examples, while Kavi asks student questions. Transcript and quiz follow along.</p>
               </div>
             </div>
           </section>
@@ -684,7 +684,7 @@ export default function Home() {
             <div className="steps">
               {[
                 ["1", "Add handout", "PDF, PPTX, DOCX, or photo. AI analyzes it and splits it into Lesson 1, Lesson 2, Lesson 3. No handout? Type the course name for a full course."],
-                ["2", "Listen and answer", "Hear Maya teach one small lesson while Kavi asks student questions, then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
+                ["2", "Listen and answer", "Hear Maya teach one small lesson with a story and a mind picture, while Kavi asks student questions. Then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
                 ["3", "Master", "Weak parts are retaught simpler, one at a time. Finish all lessons, then take the final mixed exam quiz."],
               ].map(([n, t, d]) => (
                 <article className="step-card" key={n}>
@@ -938,7 +938,7 @@ export default function Home() {
           <div className="player-main">
             <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
-            <p className="player-sub">Maya teaches · Kavi asks · Plain words</p>
+            <p className="player-sub">Maya teaches with stories · Kavi asks</p>
             <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}

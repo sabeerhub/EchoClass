@@ -18,14 +18,14 @@ function validateAnalysis(raw) {
   return { summary, structure, keyConcepts, examPoints };
 }
 
-function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
+function validateLesson(raw, topic, course, level, sourceKind, minScript = 10) {
   if (!raw || typeof raw !== "object") return null;
   const title = clean(raw.title, 120) || topic;
   if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
   const transcript = [];
-  for (const line of raw.script.slice(0, 10)) {
+  for (const line of raw.script.slice(0, 12)) {
     const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
-    const text = clean(line?.text, 420);
+    const text = clean(line?.text, 300);
     if (!who || text.length < 5) return null;
     transcript.push({ who, text });
   }
@@ -33,6 +33,27 @@ function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
   // Reject scripts where Kavi leads, so the repair retry can fix the roles.
   const mayaLines = transcript.filter((line) => line.who === "Maya").length;
   if (transcript[0]?.who !== "Maya" || transcript[transcript.length - 1]?.who !== "Maya" || mayaLines <= transcript.length / 2) return null;
+  // Lively human teaching, not textbook reading. Reject flat scripts so the
+  // repair retry rewrites them with a hook, a mind picture, and energy.
+  const allText = transcript.map((line) => line.text).join(" ");
+  const lower = allText.toLowerCase();
+  const wordCounts = transcript.map((line) => line.text.split(/\s+/).filter(Boolean).length);
+  if (wordCounts.some((n) => n > 42)) return null; // short spoken lines only
+  if (wordCounts.reduce((a, b) => a + b, 0) / wordCounts.length > 30) return null;
+  if (transcript.some((line) => (line.text.match(/[.!?]+/g) || []).length > 4)) return null;
+  if (/in this lesson we will discuss|it is important to note|furthermore|in conclusion|as we have seen/.test(lower)) return null;
+  const kavi = transcript.filter((line) => line.who === "Kavi");
+  if (!kavi.length || kavi.some((line) => !line.text.includes("?"))) return null; // Kavi always asks
+  const first = transcript[0].text;
+  if (!/[?!]/.test(first) && !/^(imagine|picture|wait|look|listen|quick|see|think)/i.test(first)) return null; // story hook opener
+  if (!/(imagine|picture|think of|like a|like an|as if)/.test(lower)) return null; // mind-picture analogy
+  if (!/(pause|think first|guess|what do you think|before i tell)/.test(lower)) return null; // pause-and-think moment
+  if (!/(exam|trap|marks|examiner)/.test(lower)) return null; // exam trick
+  const last = transcript[transcript.length - 1].text.toLowerCase();
+  if (!/(challenge|recap|say it|tell me|quiz|your turn)/.test(last)) return null; // recap challenge close
+  const bangs = (allText.match(/!/g) || []).length;
+  if (bangs < 1 || bangs > 4) return null; // energy, not shouting
+  if ((lower.match(/\b(haha|lol)\b/g) || []).length > 1) return null; // at most one small joke
   if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 2) return null;
   const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
   if (keyPoints.length < 2) return null;
@@ -109,7 +130,7 @@ function validateCourse(raw, topic, course, level, sourceKind, expectedLessons =
   if (!Array.isArray(raw.lessons) || raw.lessons.length < expectedLessons) return null;
   const lessons = [];
   for (let i = 0; i < expectedLessons; i++) {
-    const lesson = validateLesson(raw.lessons[i], `Lesson ${i + 1}`, course || title, level, sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX") ? "" : sourceKind, 5);
+    const lesson = validateLesson(raw.lessons[i], `Lesson ${i + 1}`, course || title, level, sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX") ? "" : sourceKind, 8);
     if (!lesson) return null;
     lessons.push({ ...lesson, id: `lesson-${i + 1}` });
   }
@@ -173,6 +194,21 @@ export async function POST(request) {
         ? "More detail, common traps, still plain words."
         : "Exam focus: definition, numbered points in words, one example, exam answer shape.";
 
+
+  // How Maya teaches: a warm human teacher, never a textbook reader.
+  const teachingStyle = `TEACHING STYLE, most important: Maya is a warm human teacher talking to one tired student, not reading a textbook. Boring is failure.
+Every lesson script follows this living shape:
+1. Story hook first line: start inside a small real scene or a surprising question, never "Lesson one" or "Today we will discuss". Example energy: "Wait. Your phone battery died at 2 percent. Who is really in charge here?"
+2. Kavi says the real confusion a student feels, as a question.
+3. Maya paints a mind picture: one analogy with "imagine", "picture", or "think of it like". One picture, kept through the lesson.
+4. Maya teaches the idea in short spoken lines, one thought per line, plain words. Nigerian real-life example where it fits naturally: market, hostel, generator and light, bus, WhatsApp, farm, rain, football, phone data. Never force it, never stereotype.
+5. Pause-and-think: Maya or Kavi says "Pause. Think first." or "Guess before I tell you", then the answer lands.
+6. At most ONE small joke in the whole lesson, gentle, about the topic. No joke is also fine.
+7. Exam trick: Maya names the trap examiners love and the exact line that earns marks.
+8. Recap challenge last line: Maya challenges the student to say it back in their own words, then points to the quiz.
+Energy: vary the voice with punctuation. Short punchy lines. A question here, one exclamation there, never shouting. Lines sound spoken: contractions, "see?", "right?", "now watch this". Each line under 35 words, up to three short spoken sentences.
+Never: textbook phrases, long definitions read aloud, lists read like a document, shame words, repeating the same sentence shape every line. Facts stay correct and come from the handout when one is given; the story and picture only carry the facts, they never replace them.`;
+
   const lessonCount = mode === "course" ? chooseLessonCount({ sourceText, sourcePages, topic }) : 1;
   const finalCount = finalQuizCount(lessonCount);
   const handoutBlock = !sourceText
@@ -205,7 +241,8 @@ Design the course like a kind teacher:
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
-- Two voices in every lesson: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
+- Two voices in every lesson: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+${teachingStyle}
 - Learning loop in every lesson: listen to the one idea, answer a retrieval quiz from memory (questions test recall and use, not copying lines), weak parts get retaught simpler, student answers again until 100% mastery, then the next lesson opens. The finalQuiz mixes retrieval questions from all lessons as the final exam.
 - Teach ONLY from the handout when handout text is given. Do not add facts that are not in it. With no handout, teach the full course (or the narrowed topic) with correct school facts.
 Return ONLY JSON with this exact shape:
@@ -222,7 +259,7 @@ Return ONLY JSON with this exact shape:
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons exactly ${lessonCount}. Each script exactly 6 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 4 lines and opens and closes; Kavi asks a short student question in his 2 lines only. First line welcomes and names the lesson part, last line prepares for the quiz.
+Rules: lessons exactly ${lessonCount}. Each script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal and finish the idea, 7 Maya exam trick, 8 Maya recap challenge into the quiz.
 Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
 finalQuiz exactly ${finalCount} questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
@@ -230,7 +267,8 @@ Facts must be correct, and from the handout when handout text is given.`;
 Topic: ${topic || course}
 Course: ${course || "not given"}
 Level: ${level}. ${levelGuide}${handoutBlock}
-Two voices: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
+Two voices: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+${teachingStyle}
 Return ONLY JSON with this exact shape:
 {
   "title": "short lesson title",
@@ -240,7 +278,7 @@ Return ONLY JSON with this exact shape:
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}
   "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
 }
-Rules: script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 5 lines and opens and closes; Kavi asks a short student question in his 3 lines only. First line welcomes and names the topic, last line prepares for quiz.
+Rules: script exactly 10 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Kavi, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal, 7 Maya deeper point or second example, 8 Kavi checking question, 9 Maya exam trick, 10 Maya recap challenge into the quiz.
 chapters 3 to 4, line is the script index where the chapter starts, first chapter line 0.
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
@@ -258,10 +296,10 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         signal: controller.signal,
         body: JSON.stringify({
-          model, temperature: 0.3, max_tokens: tokens,
+          model, temperature: 0.55, max_tokens: tokens,
           response_format: { type: "json_object" },
           messages: [
-            { role: "system", content: "You are EchoClass lesson maker. Return only valid complete JSON. Keep every string short. Plain words, correct facts." },
+            { role: "system", content: "You are EchoClass lesson maker. Maya teaches like a warm human teacher with stories and mind pictures, never like a textbook. Return only valid complete JSON. Keep every string short. Plain words, correct facts." },
             { role: "user", content: userPrompt },
           ],
         }),
@@ -334,21 +372,22 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
   }
 
   const repairHint = mode === "course"
-    ? `Exactly ${lessonCount} lessons, each one idea, each script 6 short lines, each quiz 5, finalQuiz ${finalCount}.`
-    : "Script 8 short lines, quiz 5.";
+    ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short lively lines (Maya hook, Kavi question, mind picture, example, pause think, reveal, exam trick, recap challenge), each quiz 5, finalQuiz ${finalCount}.`
+    : "Script 10 short lively lines (Maya hook, Kavi question, mind picture, example, pause think, reveal, exam trick, recap challenge), quiz 5.";
 
   if (mode === "course" && lessonCount >= 6) {
     // Normal (6) and big/full (12) courses generate in small batches so no
-    // single JSON answer is too large: 6 = 3+3, 12 = 4+4+4. Each later batch
+    // single JSON answer is too large: 6 = 2+2+2, 12 = 3+3+3+3. Each later batch
     // is told earlier lesson titles so nothing repeats and lessons build in
     // teaching order. Final exam quiz rides in the last batch.
-    const batchSize = lessonCount >= 12 ? 4 : 3;
+    const batchSize = lessonCount >= 12 ? 3 : 2;
     const batchPrompt = (from, to, prevTitles) => `Make lessons ${from} to ${to} of a ${lessonCount}-lesson course for a tired university student.
 Course name: ${course || topic}
 Topic (optional): ${topic || "not given. Cover everything in the course."}
 Level: ${level}. ${levelGuide}${handoutBlock}
 ${prevTitles.length ? `Lessons 1 to ${from - 1} are already made with these titles, do not repeat them: ${prevTitles.join(" | ")}. Continue in teaching order${sourceText ? " and handout order" : ""}, building on them.` : `Start from the beginning: foundations first${sourceText ? ", following the handout order" : ", then core parts in university teaching order"}. Plan the whole ${lessonCount}-lesson arc in your head so later lessons have room.`}
-Each lesson teaches ONE clear idea only. Two voices: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
+Each lesson teaches ONE clear idea only. Two voices: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+${teachingStyle}
 Learning loop: listen, retrieval quiz from memory, weak parts retaught simpler, answer again until 100% mastery, next lesson opens.
 ${sourceText ? "Teach ONLY from the handout. Do not add facts that are not in it." : "Teach correct school facts for the full course."}
 Return ONLY JSON:
@@ -357,12 +396,12 @@ Return ONLY JSON:
   "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 4 lines and opens and closes; Kavi asks a short student question in his 2 lines only. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal, 7 Maya exam trick, 8 Maya recap challenge into the quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];
       for (let i = 0; i < to - from + 1; i++) {
-        const lesson = validateLesson(raw.lessons[i], `Lesson ${from + i}`, course || topic, level, "", 5);
+        const lesson = validateLesson(raw.lessons[i], `Lesson ${from + i}`, course || topic, level, "", 8);
         if (!lesson) return null;
         lessons.push(lesson);
       }
@@ -375,7 +414,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines in th
     let batchOk = true;
     for (let from = 1; from <= lessonCount; from += batchSize) {
       const to = Math.min(from + batchSize - 1, lessonCount);
-      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 6 short lines, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
+      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 8 short lively lines, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
       const batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 4000);
       if (!batch.value) { batchOk = false; if (batch.diag) lastDiag = batch.diag; break; }
       if (from === 1) { title = batch.value.title; analysis = batch.value.analysis; }
