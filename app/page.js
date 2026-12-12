@@ -6,7 +6,7 @@ import { DEMO, DEMO_COURSE } from "./demo-course";
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
    (one question at a time, instant feedback, reteach, mastery).
-   Real phase 1: browser Web Speech API voices (Kavi and Maya, line by
+   Real phase 1: browser Web Speech API voices (Maya teaches, Kavi asks, line by
    line), lesson creation through the server API route. No fake users. */
 
 function Icon({ d, size = 22 }) {
@@ -145,9 +145,11 @@ export default function Home() {
     const en = all.filter((v) => /^en/i.test(v.lang));
     const pool = en.length ? en : all;
     const female = pool.find((v) => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name));
-    const male = pool.find((v) => /male|david|daniel|christopher|google uk english male/i.test(v.name));
-    const kavi = male || pool[0] || null;
-    const maya = female && female !== kavi ? female : pool.find((v) => v !== kavi) || kavi;
+    // Word-boundary male: plain /male/ also matches "Female" and would
+    // hand Maya the male voice and Kavi the female voice.
+    const male = pool.find((v) => v !== female && /\bmale\b|david|daniel|christopher|google uk english male/i.test(v.name));
+    const maya = female || pool[0] || null;
+    const kavi = male || pool.find((v) => v !== maya) || maya;
     return { kavi, maya };
   };
 
@@ -166,9 +168,13 @@ export default function Home() {
     const line = lines[index];
     const utter = new SpeechSynthesisUtterance(line.text);
     const voices = pickVoices();
-    utter.voice = (line.who === "Maya" || line.who === "Jordan") ? voices.maya : voices.kavi;
-    utter.pitch = (line.who === "Maya" || line.who === "Jordan") ? 1.0 : 0.9;
-    utter.rate = voiceRef.current.speed;
+    const isMaya = line.who === "Maya" || line.who === "Jordan";
+    utter.voice = isMaya ? voices.maya : voices.kavi;
+    // Maya is the main teacher: deep, warm, calm. Kavi is the student voice.
+    // At the default 0.95x setting Maya speaks at 0.95 and Kavi at 1.0;
+    // other speed choices scale both voices together.
+    utter.pitch = isMaya ? 0.9 : 0.85;
+    utter.rate = voiceRef.current.speed * (isMaya ? 1 : 1 / 0.95);
     utter.onend = () => { if (voiceRef.current.active && voiceRef.current.line === index) speakLine(index + 1); };
     utter.onerror = (e) => {
       if (e.error === "canceled" || e.error === "interrupted") return;
@@ -641,7 +647,7 @@ export default function Home() {
                   <img src="/favicon.svg" alt="" width="72" height="72" />
                   <div>
                     <h2>Lesson 1: What Photosynthesis Is</h2>
-                    <p>Pass the quiz, Lesson 2 opens. Kavi and Maya, plain words.</p>
+                    <p>Pass the quiz, Lesson 2 opens. Maya teaches, Kavi asks, plain words.</p>
                   </div>
                   <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
                 </div>
@@ -651,7 +657,7 @@ export default function Home() {
                   <li><span>2</span>What the Plant Makes</li>
                   <li><span>3</span>Why It Matters and Exam Shape</li>
                 </ol>
-                <p className="preview-note">Real voices from your phone or browser. Press play and hear Kavi and Maya. Transcript and quiz follow along.</p>
+                <p className="preview-note">Real voices from your phone or browser. Press play and hear Maya teach while Kavi asks student questions. Transcript and quiz follow along.</p>
               </div>
             </div>
           </section>
@@ -678,7 +684,7 @@ export default function Home() {
             <div className="steps">
               {[
                 ["1", "Add handout", "PDF, PPTX, DOCX, or photo. AI analyzes it and splits it into Lesson 1, Lesson 2, Lesson 3. No handout? Type the course name for a full course."],
-                ["2", "Listen and answer", "Hear one small two-voice lesson, then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
+                ["2", "Listen and answer", "Hear Maya teach one small lesson while Kavi asks student questions, then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
                 ["3", "Master", "Weak parts are retaught simpler, one at a time. Finish all lessons, then take the final mixed exam quiz."],
               ].map(([n, t, d]) => (
                 <article className="step-card" key={n}>
@@ -826,7 +832,7 @@ export default function Home() {
             </p>
 
             <Button type="submit" isDisabled={creating || !!reading} className="h-[54px] w-full rounded-full text-[17px] font-semibold text-black shadow-none create-submit">{creating ? "Making your course…" : "Create course"}</Button>
-            {creating && <p className="muted create-note" role="status">Kavi and Maya are splitting your handout into small lessons. Breathe, this takes a few seconds.</p>}
+            {creating && <p className="muted create-note" role="status">Maya is splitting your handout into small lessons she will teach, with Kavi asking questions. Breathe, this takes a few seconds.</p>}
           </form>
           </div>
 
@@ -932,7 +938,7 @@ export default function Home() {
           <div className="player-main">
             <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
-            <p className="player-sub">Kavi and Maya · Two voices · Plain words</p>
+            <p className="player-sub">Maya teaches · Kavi asks · Plain words</p>
             <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}
@@ -968,7 +974,7 @@ export default function Home() {
               ))}
               <button className="pill" aria-label="Stop voice" onClick={stopVoice}>Stop</button>
             </div>
-            <p className="muted center" role="status">{voiceState === "playing" ? `Now speaking: ${lesson.transcript[currentLine]?.who === "Jordan" ? "Maya" : lesson.transcript[currentLine]?.who}` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play. Kavi and Maya will speak line by line."}</p>
+            <p className="muted center" role="status">{voiceState === "playing" ? `Now speaking: ${lesson.transcript[currentLine]?.who === "Kavi" ? "Kavi, asking" : "Maya, teaching"}` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play. Maya will teach, and Kavi will ask questions."}</p>
             {ended && <p className="sweet-line" role="status">Lesson finished. Beautiful work. Now answer gently.</p>}
             <button className="btn btn-big btn-full" onClick={startQuiz}>I am ready. Answer quiz</button>
           </div>
@@ -990,7 +996,7 @@ export default function Home() {
             <div className="transcript">
               {lesson.transcript.map((line, i) => (
                 <button key={i} className={`line ${i === currentLine ? "line-on" : ""}`} onClick={() => seekLine(i)} aria-current={i === currentLine ? "true" : undefined}>
-                  <span className="line-who">{line.who === "Jordan" ? "Maya" : line.who} · Line {i + 1}</span>
+                  <span className="line-who">{line.who === "Jordan" || line.who === "Maya" ? "Maya · Teacher" : "Kavi · Student"} · Line {i + 1}</span>
                   <span>{line.text}</span>
                 </button>
               ))}

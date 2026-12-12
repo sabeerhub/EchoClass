@@ -29,6 +29,10 @@ function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
     if (!who || text.length < 5) return null;
     transcript.push({ who, text });
   }
+  // Maya is the main teacher voice; Kavi only asks student questions.
+  // Reject scripts where Kavi leads, so the repair retry can fix the roles.
+  const mayaLines = transcript.filter((line) => line.who === "Maya").length;
+  if (transcript[0]?.who !== "Maya" || transcript[transcript.length - 1]?.who !== "Maya" || mayaLines <= transcript.length / 2) return null;
   if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 2) return null;
   const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
   if (keyPoints.length < 2) return null;
@@ -201,7 +205,7 @@ Design the course like a kind teacher:
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
-- Two voices in every lesson: Kavi explains, Maya asks and gives examples. Plain simple words. No shame words. Sweet tone.
+- Two voices in every lesson: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
 - Learning loop in every lesson: listen to the one idea, answer a retrieval quiz from memory (questions test recall and use, not copying lines), weak parts get retaught simpler, student answers again until 100% mastery, then the next lesson opens. The finalQuiz mixes retrieval questions from all lessons as the final exam.
 - Teach ONLY from the handout when handout text is given. Do not add facts that are not in it. With no handout, teach the full course (or the narrowed topic) with correct school facts.
 Return ONLY JSON with this exact shape:
@@ -211,14 +215,14 @@ Return ONLY JSON with this exact shape:
   "lessons": [{
     "title": "Lesson 1 title",
     "idea": "the one idea this lesson teaches, in plain words",
-    "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}],
+    "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}],
     "chapters": [{"line": 0, "title": "chapter title"}],
     "keyPoints": ["short key point"],
     "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons exactly ${lessonCount}. Each script exactly 6 lines, short lines, voices alternate, first line welcomes and names the lesson part, last line prepares for the quiz.
+Rules: lessons exactly ${lessonCount}. Each script exactly 6 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 4 lines and opens and closes; Kavi asks a short student question in his 2 lines only. First line welcomes and names the lesson part, last line prepares for the quiz.
 Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
 finalQuiz exactly ${finalCount} questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
@@ -226,17 +230,17 @@ Facts must be correct, and from the handout when handout text is given.`;
 Topic: ${topic || course}
 Course: ${course || "not given"}
 Level: ${level}. ${levelGuide}${handoutBlock}
-Two voices: Kavi explains, Maya asks and gives examples. Plain simple words. No shame words. Sweet tone.
+Two voices: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
 Return ONLY JSON with this exact shape:
 {
   "title": "short lesson title",
-  "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}],
+  "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}],
   "chapters": [{"line": 0, "title": "chapter title"}],
   "keyPoints": ["short key point"],${sourceKind === "PDF" ? `
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}
   "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
 }
-Rules: script exactly 8 lines, short, voices alternate, first line welcomes and names the topic, last line prepares for quiz.
+Rules: script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 5 lines and opens and closes; Kavi asks a short student question in his 3 lines only. First line welcomes and names the topic, last line prepares for quiz.
 chapters 3 to 4, line is the script index where the chapter starts, first chapter line 0.
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
@@ -344,16 +348,16 @@ Course name: ${course || topic}
 Topic (optional): ${topic || "not given. Cover everything in the course."}
 Level: ${level}. ${levelGuide}${handoutBlock}
 ${prevTitles.length ? `Lessons 1 to ${from - 1} are already made with these titles, do not repeat them: ${prevTitles.join(" | ")}. Continue in teaching order${sourceText ? " and handout order" : ""}, building on them.` : `Start from the beginning: foundations first${sourceText ? ", following the handout order" : ", then core parts in university teaching order"}. Plan the whole ${lessonCount}-lesson arc in your head so later lessons have room.`}
-Each lesson teaches ONE clear idea only. Two voices: Kavi explains, Maya asks and gives examples. Plain simple words, sweet tone, no shame words.
+Each lesson teaches ONE clear idea only. Two voices: Maya is the main teacher: she opens and closes every lesson, explains the idea, gives examples, warns about traps, and teaches exam shape in most lines. Kavi is the student voice: he only asks short questions, says what is confusing, and checks understanding. Kavi must not give the main explanation. Plain simple words. No shame words. Sweet tone.
 Learning loop: listen, retrieval quiz from memory, weak parts retaught simpler, answer again until 100% mastery, next lesson opens.
 ${sourceText ? "Teach ONLY from the handout. Do not add facts that are not in it." : "Teach correct school facts for the full course."}
 Return ONLY JSON:
 {
   ${from === 1 ? `"title": "course title", "analysis": {"summary": "2 to 3 plain sentences", "structure": ["main section in order"], "keyConcepts": ["key concept"], "examPoints": ["exam point"]},` : ""}
-  "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
+  "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines, voices alternate. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya. Maya teaches in 4 lines and opens and closes; Kavi asks a short student question in his 2 lines only. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];
