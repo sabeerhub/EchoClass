@@ -24,7 +24,7 @@ function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
   if (!Array.isArray(raw.script) || raw.script.length < minScript || raw.script.length > 16) return null;
   const transcript = [];
   for (const line of raw.script) {
-    const who = line?.who === "Jordan" ? "Jordan" : line?.who === "Kavi" ? "Kavi" : null;
+    const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
     const text = clean(line?.text, 420);
     if (!who || text.length < 10) return null;
     transcript.push({ who, text });
@@ -186,7 +186,7 @@ Design the course like a kind teacher:
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
-- Two voices in every lesson: Kavi explains, Jordan asks and gives examples. Plain simple words. No shame words. Sweet tone.
+- Two voices in every lesson: Kavi explains, Maya asks and gives examples. Plain simple words. No shame words. Sweet tone.
 - Every lesson has its own quiz. The finalQuiz mixes questions from all lessons.
 - Teach ONLY from the handout when handout text is given. Do not add facts that are not in it. With no handout, teach the full course (or the narrowed topic) with correct school facts.
 Return ONLY JSON with this exact shape:
@@ -195,7 +195,7 @@ Return ONLY JSON with this exact shape:
   "analysis": {"summary": "2 to 3 plain sentences: what this handout is about and how it is organized", "structure": ["main heading or section, in order"], "keyConcepts": ["key concept or definition"], "examPoints": ["point likely to be asked in an exam"]},
   "lessons": [{
     "title": "Lesson 1 title",
-    "script": [{"who": "Kavi or Jordan", "text": "one or two short sentences"}],
+    "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}],
     "chapters": [{"line": 0, "title": "chapter title"}],
     "keyPoints": ["short key point"],
     "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
@@ -210,11 +210,11 @@ Facts must be correct, and from the handout when handout text is given.`;
 Topic: ${topic || course}
 Course: ${course || "not given"}
 Level: ${level}. ${levelGuide}${handoutBlock}
-Two voices: Kavi explains, Jordan asks and gives examples. Plain simple words. No shame words. Sweet tone.
+Two voices: Kavi explains, Maya asks and gives examples. Plain simple words. No shame words. Sweet tone.
 Return ONLY JSON with this exact shape:
 {
   "title": "short lesson title",
-  "script": [{"who": "Kavi or Jordan", "text": "one or two short sentences"}],
+  "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}],
   "chapters": [{"line": 0, "title": "chapter title"}],
   "keyPoints": ["short key point"],${sourceKind === "PDF" ? `
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}

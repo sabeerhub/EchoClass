@@ -6,7 +6,7 @@ import { DEMO, DEMO_COURSE } from "./demo-course";
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
    (one question at a time, instant feedback, reteach, mastery).
-   Real phase 1: browser Web Speech API voices (Kavi and Jordan, line by
+   Real phase 1: browser Web Speech API voices (Kavi and Maya, line by
    line), lesson creation through the server API route. No fake users. */
 
 function Icon({ d, size = 22 }) {
@@ -43,6 +43,19 @@ export default function Home() {
   const [authErrors, setAuthErrors] = useState({});
   const [forgotNote, setForgotNote] = useState("");
   const [authed, setAuthed] = useState(false); // demo auth only, no password stored
+  const [user, setUser] = useState(null); // {name, email} session, saved on this phone only
+  const firstName = (user?.name || "").trim().split(/\s+/)[0] || "";
+  const userInitial = (firstName[0] || user?.email?.[0] || "E").toUpperCase();
+  const startSession = (name, email) => {
+    const cleanName = (name || "").trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    const session = { name: cleanName, email };
+    setUser(session); setAuthed(true);
+    try { localStorage.setItem("echoclass-session-v1", JSON.stringify(session)); } catch {}
+  };
+  const endSession = () => {
+    setUser(null); setAuthed(false);
+    try { localStorage.removeItem("echoclass-session-v1"); } catch {}
+  };
   const [navOpen, setNavOpen] = useState(false); // mobile nav sheet
   const navToggleRef = useRef(null);
   const navCloseRef = useRef(null);
@@ -63,10 +76,10 @@ export default function Home() {
   // player: real browser voices, line by line (Web Speech API)
   const [voiceState, setVoiceState] = useState("idle"); // idle | playing | paused
   const [currentLine, setCurrentLine] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(0.95);
   const [ended, setEnded] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
-  const voiceRef = useRef({ line: 0, speed: 1, active: false });
+  const voiceRef = useRef({ line: 0, speed: 0.95, active: false });
   const [creating, setCreating] = useState(false);
 
   // quiz
@@ -87,6 +100,8 @@ export default function Home() {
       if (rawCourses) setCourses(JSON.parse(rawCourses));
       const rawProgress = localStorage.getItem("echoclass-course-progress-v1");
       if (rawProgress) setProgress(JSON.parse(rawProgress));
+      const rawSession = localStorage.getItem("echoclass-session-v1");
+      if (rawSession) { const session = JSON.parse(rawSession); if (session?.email) { setUser(session); setAuthed(true); } }
     } catch {}
   }, []);
 
@@ -132,8 +147,8 @@ export default function Home() {
     const female = pool.find((v) => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name));
     const male = pool.find((v) => /male|david|daniel|christopher|google uk english male/i.test(v.name));
     const kavi = male || pool[0] || null;
-    const jordan = female && female !== kavi ? female : pool.find((v) => v !== kavi) || kavi;
-    return { kavi, jordan };
+    const maya = female && female !== kavi ? female : pool.find((v) => v !== kavi) || kavi;
+    return { kavi, maya };
   };
 
   const speakLine = (index) => {
@@ -151,8 +166,8 @@ export default function Home() {
     const line = lines[index];
     const utter = new SpeechSynthesisUtterance(line.text);
     const voices = pickVoices();
-    utter.voice = line.who === "Jordan" ? voices.jordan : voices.kavi;
-    utter.pitch = line.who === "Jordan" ? 1.15 : 0.9;
+    utter.voice = (line.who === "Maya" || line.who === "Jordan") ? voices.maya : voices.kavi;
+    utter.pitch = (line.who === "Maya" || line.who === "Jordan") ? 1.0 : 0.9;
     utter.rate = voiceRef.current.speed;
     utter.onend = () => { if (voiceRef.current.active && voiceRef.current.line === index) speakLine(index + 1); };
     utter.onerror = (e) => {
@@ -489,8 +504,12 @@ export default function Home() {
         </nav>
         <div className="auth-actions">
           {authed ? (<>
+            <span className="user-chip" aria-label={`Logged in as ${user?.name || ""}`}>
+              <span className="user-avatar" aria-hidden="true">{userInitial}</span>
+              <span className="user-name">{firstName}</span>
+            </span>
             <Button variant="secondary" className="h-11 rounded-full px-5 text-[15px] font-semibold shadow-none" onClick={() => { setView("app"); setTimeout(() => document.getElementById("lessons")?.scrollIntoView({ behavior: "smooth" }), 50); }}>My courses</Button>
-            <Button className="h-11 rounded-full px-5 text-[15px] font-semibold text-black shadow-none" onClick={() => { setAuthed(false); setView("home"); }}>Log out</Button>
+            <Button className="h-11 rounded-full px-5 text-[15px] font-semibold text-black shadow-none" onClick={() => { endSession(); setView("home"); }}>Log out</Button>
           </>) : (<>
             <Button variant="secondary" className="h-11 rounded-full px-5 text-[15px] font-semibold shadow-none" onClick={() => { setAuthNote(""); setView("login"); }}>Log in</Button>
             <Button className="h-11 rounded-full px-5 text-[15px] font-semibold text-black shadow-none" onClick={() => { setAuthNote(""); setView("signup"); }}>Sign up</Button>
@@ -510,7 +529,12 @@ export default function Home() {
               else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
             }}>
             <div className="mobile-nav-head">
-              <span>Menu</span>
+              {authed ? (
+                <span className="user-chip">
+                  <span className="user-avatar" aria-hidden="true">{userInitial}</span>
+                  <span className="user-name">{user?.name}</span>
+                </span>
+              ) : <span>Menu</span>}
               <button ref={navCloseRef} className="nav-close" type="button" aria-label="Close menu" onClick={() => closeNav(true)}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
@@ -527,7 +551,7 @@ export default function Home() {
             <div className="mobile-nav-auth">
               {authed ? (<>
                 <Button variant="secondary" className="h-[52px] w-full rounded-full text-[16px] font-semibold shadow-none" onClick={() => { closeNav(); setView("app"); }}>My courses</Button>
-                <Button className="h-[52px] w-full rounded-full text-[16px] font-semibold text-black shadow-none" onClick={() => { closeNav(); setAuthed(false); setView("home"); }}>Log out</Button>
+                <Button className="h-[52px] w-full rounded-full text-[16px] font-semibold text-black shadow-none" onClick={() => { closeNav(); endSession(); setView("home"); }}>Log out</Button>
               </>) : (<>
                 <Button variant="secondary" className="h-[52px] w-full rounded-full text-[16px] font-semibold shadow-none" onClick={() => { closeNav(); setAuthNote(""); setView("login"); window.scrollTo({ top: 0 }); }}>Log in</Button>
                 <Button className="h-[52px] w-full rounded-full text-[16px] font-semibold text-black shadow-none" onClick={() => { closeNav(); setAuthNote(""); setView("signup"); window.scrollTo({ top: 0 }); }}>Sign up</Button>
@@ -560,7 +584,8 @@ export default function Home() {
               else if (password.length < 6) errs.password = "Password must be at least 6 characters.";
               setAuthErrors(errs);
               if (Object.keys(errs).length) return;
-              setAuthed(true); setNavOpen(false); setAuthNote(""); setForgotNote(""); setView("app"); window.scrollTo({ top: 0 });
+              startSession(name || (user?.email === email ? user.name : ""), email);
+              setNavOpen(false); setAuthNote(""); setForgotNote(""); setView("app"); window.scrollTo({ top: 0 });
             }}>
               {view === "signup" && (<><label htmlFor="auth-name">Name</label><input id="auth-name" name="name" type="text" autoComplete="name" placeholder="Your name" aria-invalid={!!authErrors.name} aria-describedby={authErrors.name ? "err-name" : undefined} />{authErrors.name && <p className="field-error" id="err-name" role="alert">{authErrors.name}</p>}</>)}
               <label htmlFor="auth-email">Email</label>
@@ -616,7 +641,7 @@ export default function Home() {
                   <img src="/favicon.svg" alt="" width="72" height="72" />
                   <div>
                     <h2>Lesson 1: What Photosynthesis Is</h2>
-                    <p>Pass the quiz, Lesson 2 opens. Kavi and Jordan, plain words.</p>
+                    <p>Pass the quiz, Lesson 2 opens. Kavi and Maya, plain words.</p>
                   </div>
                   <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
                 </div>
@@ -626,7 +651,7 @@ export default function Home() {
                   <li><span>2</span>What the Plant Makes</li>
                   <li><span>3</span>Why It Matters and Exam Shape</li>
                 </ol>
-                <p className="preview-note">Real voices from your phone or browser. Press play and hear Kavi and Jordan. Transcript and quiz follow along.</p>
+                <p className="preview-note">Real voices from your phone or browser. Press play and hear Kavi and Maya. Transcript and quiz follow along.</p>
               </div>
             </div>
           </section>
@@ -714,7 +739,8 @@ export default function Home() {
           <div className="create-layout">
           <div className="create-main">
           <p className="eyebrow">Your EchoClass</p>
-          <h1 className="auth-title">Add your handout</h1>
+          <h1 className="auth-title">Welcome back{firstName ? `, ${firstName}` : ""}</h1>
+          <p className="create-subtitle">Add your handout</p>
           <p className="lead-small">PDF, PPTX, DOCX, or photo. AI splits it into Lesson 1, Lesson 2, Lesson 3. Pass one lesson, the next opens.</p>
 
           <form className="create-form" id="create" onSubmit={createLesson} noValidate>
@@ -800,7 +826,7 @@ export default function Home() {
             </p>
 
             <Button type="submit" isDisabled={creating || !!reading} className="h-[54px] w-full rounded-full text-[17px] font-semibold text-black shadow-none create-submit">{creating ? "Making your course…" : "Create course"}</Button>
-            {creating && <p className="muted create-note" role="status">Kavi and Jordan are splitting your handout into small lessons. Breathe, this takes a few seconds.</p>}
+            {creating && <p className="muted create-note" role="status">Kavi and Maya are splitting your handout into small lessons. Breathe, this takes a few seconds.</p>}
           </form>
           </div>
 
@@ -808,15 +834,7 @@ export default function Home() {
           <section id="lessons" aria-label="My courses">
             <h2 className="section-title">My courses</h2>
             <div className="lesson-list">
-              <article className="lesson-row">
-                <img src="/favicon.svg" alt="" width="52" height="52" />
-                <div className="lesson-meta">
-                  <h3>{DEMO_COURSE.title}</h3>
-                  <p>Biology · Demo course · {masteredCount(DEMO_COURSE)} of {DEMO_COURSE.lessons.length} lessons done</p>
-                </div>
-                <button className="btn btn-small" onClick={() => openCourse(DEMO_COURSE)}>Open</button>
-              </article>
-              {courses.map((c) => (
+              {courses.filter((c) => !c.courseData?.demo && c.id !== DEMO_COURSE.id).map((c) => (
                 <article className="lesson-row" key={c.id}>
                   <img src="/favicon.svg" alt="" width="52" height="52" />
                   <div className="lesson-meta">
@@ -830,7 +848,7 @@ export default function Home() {
               ))}
             </div>
             <p className="muted lessons-note">
-              {courses.length === 0
+              {courses.filter((c) => !c.courseData?.demo && c.id !== DEMO_COURSE.id).length === 0
                 ? "No course created yet. Add a handout and your course will live here, saved on this phone."
                 : "Courses and progress are saved on this phone. Close the app, come back, resume where you stopped."}
             </p>
@@ -914,7 +932,7 @@ export default function Home() {
           <div className="player-main">
             <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
-            <p className="player-sub">Kavi and Jordan · Two voices · Plain words</p>
+            <p className="player-sub">Kavi and Maya · Two voices · Plain words</p>
             <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}
@@ -943,14 +961,14 @@ export default function Home() {
               </button>
             </div>
             <div className="speed-row" role="group" aria-label="Playback speed">
-              {[0.75, 1, 1.25, 1.5].map((sp) => (
+              {[0.75, 0.95, 1, 1.25].map((sp) => (
                 <button key={sp} className={`pill ${speed === sp ? "pill-on" : ""}`} aria-pressed={speed === sp} onClick={() => changeSpeed(sp)}>
                   {sp}×
                 </button>
               ))}
               <button className="pill" aria-label="Stop voice" onClick={stopVoice}>Stop</button>
             </div>
-            <p className="muted center" role="status">{voiceState === "playing" ? `Now speaking: ${lesson.transcript[currentLine]?.who}` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play. Kavi and Jordan will speak line by line."}</p>
+            <p className="muted center" role="status">{voiceState === "playing" ? `Now speaking: ${lesson.transcript[currentLine]?.who === "Jordan" ? "Maya" : lesson.transcript[currentLine]?.who}` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play. Kavi and Maya will speak line by line."}</p>
             {ended && <p className="sweet-line" role="status">Lesson finished. Beautiful work. Now answer gently.</p>}
             <button className="btn btn-big btn-full" onClick={startQuiz}>I am ready. Answer quiz</button>
           </div>
@@ -972,7 +990,7 @@ export default function Home() {
             <div className="transcript">
               {lesson.transcript.map((line, i) => (
                 <button key={i} className={`line ${i === currentLine ? "line-on" : ""}`} onClick={() => seekLine(i)} aria-current={i === currentLine ? "true" : undefined}>
-                  <span className="line-who">{line.who} · Line {i + 1}</span>
+                  <span className="line-who">{line.who === "Jordan" ? "Maya" : line.who} · Line {i + 1}</span>
                   <span>{line.text}</span>
                 </button>
               ))}
