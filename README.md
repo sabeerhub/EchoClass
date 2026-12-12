@@ -1,0 +1,113 @@
+<div align="center">
+
+<img src="public/favicon.svg" width="120" alt="EchoClass logo" />
+
+# EchoClass
+
+### Listen. Answer. Master.
+
+**Teacher that fits in your ear — for students with too many courses and no time.**
+
+[![Status](https://img.shields.io/badge/status-building-orange)](#roadmap)
+[![Category](https://img.shields.io/badge/AWS%20Amplify-Social%20good-orange)](#aws-amplify-your-ideas)
+[![Colours](https://img.shields.io/badge/brand-orange%20%C2%B7%20black%20%C2%B7%20white-black)](#design)
+
+</div>
+
+---
+
+## The problem
+
+13 courses. 30 units. One phone. No PC. Handouts arrive late, lectures move fast, and reading everything is impossible.
+
+Most study apps give you more text to read. EchoClass gives you a teacher in your ear.
+
+## How it works
+
+1. **Upload** a handout, photo, or type a topic
+2. **Listen** — a short two-voice podcast lesson in plain words
+3. **Answer** — a quiz checks what you really understood
+4. **Reteach** — only the weak parts, explained simpler
+5. **Master** — your mastery score rises, next review is scheduled
+
+> Teach → test → reteach the weak part. Not another AI summary. A loop that ends in mastery.
+
+## Why it is different
+
+| Ordinary AI study app | EchoClass |
+|---|---|
+| Summary you still have to read | Audio lesson you can hear anywhere |
+| Quiz with a score, then nothing | Reteach only what you failed |
+| Built for fast internet and laptops | Phone-first, low-data, transcript first |
+| Generic answers | Grounded in your own handout |
+
+## Screens
+
+1. **Landing** — story and live demo, no signup wall
+2. **Create lesson** — topic, handout, or photo
+3. **Lesson player** — two voices, chapters, transcript, speed control
+4. **Quiz** — one question at a time, instant explanation
+5. **Reteach + mastery** — weak topics, 2-minute reteach, score before → after
+
+## Design
+
+Global standard, no AI-generated design. Reference-first, hand-built design system, checked on a real phone on Nigerian internet.
+
+**Only 3 brand colours:**
+
+| Colour | Hex | Use |
+|---|---|---|
+| Orange | `#FF6B00` | Primary, actions, logo |
+| Black | `#000000` | Text, play button |
+| White | `#FFFFFF` | Background |
+
+- Apple HIG audit · 44px touch targets · contrast 4.5:1
+- Dark mode · reduced motion · captions and transcript
+- Lesson page stays light for 3G; audio streams
+
+## Tech
+
+- **Next.js + TypeScript + Tailwind CSS**
+- **AWS Amplify** — hosting, auth, data, storage (free tier)
+- Amplify skill from AWS Agent Toolkit used in the build
+- LLM lesson/quiz generation with cached fallback lessons, so the demo never dies
+- Browser speech fallback, so audio never blocks learning
+
+## Roadmap
+
+- [x] Name, logo, favicon, brand colours locked
+- [ ] Deploy live skeleton on AWS Amplify
+- [ ] Create lesson + player + quiz
+- [ ] Reteach loop + mastery score
+- [ ] Test with 10 real students, publish before/after results
+- [ ] Demo video and article
+- [ ] Submit — 14 January 2027
+
+## AWS Amplify Your Ideas
+
+EchoClass is built for the **AWS Amplify Your Ideas** hackathon, **Social good** category: measurable improvement in education for underserved students.
+
+Submission includes a live Amplify app, this repo, a demo video under 3 minutes, and a 500+ word article. App stays live through judging.
+
+## Honest proof
+
+No fake users. No fake numbers. Impact will be measured with 10 real students: quiz score before, quiz score after reteach, and time saved. Results will be published here, whatever they are.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Environment variables will be documented in `.env.example` as the build lands. Never commit secrets.
+
+---
+
+<div align="center">
+
+**EchoClass** — Listen. Answer. Master.
+
+Built by a 300L student with 13 courses, one phone, and no time to waste.
+
+</div>
