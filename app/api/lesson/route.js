@@ -14,30 +14,30 @@ function validateAnalysis(raw) {
   const structure = list(raw.structure, 6, 120);
   const keyConcepts = list(raw.keyConcepts, 6, 160);
   const examPoints = list(raw.examPoints, 6, 200);
-  if (summary.length < 30 || keyConcepts.length < 3 || examPoints.length < 2) return null;
+  if (summary.length < 20 || keyConcepts.length < 2 || examPoints.length < 1) return null;
   return { summary, structure, keyConcepts, examPoints };
 }
 
 function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
   if (!raw || typeof raw !== "object") return null;
   const title = clean(raw.title, 120) || topic;
-  if (!Array.isArray(raw.script) || raw.script.length < minScript || raw.script.length > 16) return null;
+  if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
   const transcript = [];
-  for (const line of raw.script) {
+  for (const line of raw.script.slice(0, 10)) {
     const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
     const text = clean(line?.text, 420);
-    if (!who || text.length < 10) return null;
+    if (!who || text.length < 5) return null;
     transcript.push({ who, text });
   }
-  if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 3) return null;
+  if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 2) return null;
   const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
-  if (keyPoints.length < 3) return null;
-  if (!Array.isArray(raw.quiz) || raw.quiz.length !== 5) return null;
+  if (keyPoints.length < 2) return null;
+  if (!Array.isArray(raw.quiz) || raw.quiz.length < 5) return null;
   const quiz = [];
-  for (const q of raw.quiz) {
+  for (const q of raw.quiz.slice(0, 5)) {
     const question = clean(q?.q, 240);
     const options = Array.isArray(q?.options) ? q.options.slice(0, 3).map((o) => clean(o, 180)) : [];
-    const answer = q?.answer;
+    const answer = Number(q?.answer);
     const weak = clean(q?.weak, 90);
     const explain = clean(q?.explain, 360);
     const reteach = clean(q?.reteach, 420);
@@ -68,12 +68,12 @@ function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
 
 
 function validateQuizList(raw, expected) {
-  if (!Array.isArray(raw) || raw.length !== expected) return null;
+  if (!Array.isArray(raw) || raw.length < expected) return null;
   const quiz = [];
-  for (const item of raw) {
+  for (const item of raw.slice(0, expected)) {
     const question = clean(item?.q, 240);
     const options = Array.isArray(item?.options) ? item.options.slice(0, 3).map((o) => clean(o, 180)) : [];
-    const answer = item?.answer;
+    const answer = Number(item?.answer);
     const weak = clean(item?.weak, 90);
     const explain = clean(item?.explain, 360);
     const reteach = clean(item?.reteach, 420);
@@ -89,14 +89,14 @@ function validateCourse(raw, topic, course, level, sourceKind) {
   if (!raw || typeof raw !== "object") return null;
   // No handout: the course name the student typed is the course name.
   const title = (!sourceKind && course) ? course : clean(raw.title, 140) || topic;
-  if (!Array.isArray(raw.lessons) || raw.lessons.length < 2 || raw.lessons.length > 6) return null;
+  if (!Array.isArray(raw.lessons) || raw.lessons.length < 2) return null;
   const lessons = [];
-  for (let i = 0; i < raw.lessons.length; i++) {
-    const lesson = validateLesson(raw.lessons[i], `Lesson ${i + 1}`, course || title, level, sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX") ? "" : sourceKind, 7);
+  for (let i = 0; i < Math.min(raw.lessons.length, 3); i++) {
+    const lesson = validateLesson(raw.lessons[i], `Lesson ${i + 1}`, course || title, level, sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX") ? "" : sourceKind, 5);
     if (!lesson) return null;
     lessons.push({ ...lesson, id: `lesson-${i + 1}` });
   }
-  const finalQuiz = validateQuizList(raw.finalQuiz, 6);
+  const finalQuiz = validateQuizList(raw.finalQuiz, 5);
   if (!finalQuiz) return null;
   const analysis = validateAnalysis(raw.analysis);
   if ((sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX")) && !analysis) return null;
@@ -182,7 +182,7 @@ Course name: ${course || topic}
 Topic (optional): ${topic || "not given. Cover everything in the course."}
 Level: ${level}. ${levelGuide}${handoutBlock}
 Design the course like a kind teacher:
-- 3 to 5 lessons, in handout order when a handout is given. Each lesson is one clear part a student can finish in 5 to 8 minutes.
+- Exactly 3 lessons, in handout order when a handout is given. Each lesson is one clear part a student can finish in 5 to 8 minutes.
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
@@ -202,9 +202,9 @@ Return ONLY JSON with this exact shape:
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons 3 to 5. Each script 8 to 10 lines, voices alternate, first line welcomes and names the lesson part, last line prepares for the quiz.
-Each chapters 3, first chapter line 0. Each keyPoints 3 to 4. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
-finalQuiz exactly 6 questions mixed from all lessons. analysis is required when handout text is given.
+Rules: lessons exactly 3. Each script exactly 6 lines, short lines, voices alternate, first line welcomes and names the lesson part, last line prepares for the quiz.
+Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
+finalQuiz exactly 5 questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
   const prompt = mode === "course" ? coursePrompt : `Make one short podcast lesson for a tired student.
 Topic: ${topic || course}
@@ -220,69 +220,87 @@ Return ONLY JSON with this exact shape:
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}
   "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
 }
-Rules: script 10 to 14 lines, voices alternate, first line welcomes and names the topic, last line prepares for quiz.
+Rules: script exactly 8 lines, short, voices alternate, first line welcomes and names the topic, last line prepares for quiz.
 chapters 3 to 4, line is the script index where the chapter starts, first chapter line 0.
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
-  let upstream;
-  try {
-    upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
-        temperature: 0.4,
-        max_tokens: mode === "course" ? 8000 : 3400,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: "You are EchoClass lesson maker. Return only valid JSON. Plain words, correct facts." },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
-  } catch {
-    return Response.json(
-      { error: "Lesson maker took too long or could not connect. Breathe, then tap Create lesson again." },
-      { status: 502 }
-    );
-  } finally {
-    clearTimeout(timeout);
+  const primaryModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const fallbackModel = "llama-3.1-8b-instant";
+  const maxTokens = mode === "course" ? 6500 : 3000;
+
+  async function callGroq(model, userPrompt) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model, temperature: 0.3, max_tokens: maxTokens,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: "You are EchoClass lesson maker. Return only valid complete JSON. Keep every string short. Plain words, correct facts." },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+      });
+      if (!upstream.ok) {
+        console.error("echoclass_groq_error", { model, status: upstream.status, mode });
+        return { errorStatus: upstream.status };
+      }
+      const data = await upstream.json();
+      const choice = data?.choices?.[0];
+      const content = choice?.message?.content || "";
+      if (choice?.finish_reason === "length") console.error("echoclass_groq_truncated", { model, mode, chars: content.length });
+      return { content, finishReason: choice?.finish_reason };
+    } catch (e) {
+      console.error("echoclass_groq_connect_error", { model, mode, name: e?.name || "error" });
+      return { errorStatus: 0 };
+    } finally { clearTimeout(timeout); }
   }
 
-  if (upstream.status === 429) {
-    return Response.json(
-      { error: "Lesson maker is busy right now (free limit). Wait one minute, then tap Create lesson again. The demo lesson still works." },
-      { status: 429 }
-    );
-  }
-  if (!upstream.ok) {
-    return Response.json(
-      { error: "Lesson maker could not finish this time. Breathe, then tap Create lesson again." },
-      { status: 502 }
-    );
-  }
-
-  let data;
-  try {
-    data = await upstream.json();
-    const content = data?.choices?.[0]?.message?.content;
-    const parsed = JSON.parse(content);
+  function parseAndValidate(content) {
+    let parsed;
+    try { parsed = JSON.parse(content); }
+    catch {
+      const a = content.indexOf("{"), b = content.lastIndexOf("}");
+      if (a < 0 || b <= a) return { reason: "json_parse" };
+      try { parsed = JSON.parse(content.slice(a, b + 1)); } catch { return { reason: "json_parse" }; }
+    }
     if (mode === "course") {
       const courseData = validateCourse(parsed, topic || course || "My handout course", course, level, sourceKind);
-      if (!courseData) throw new Error("invalid course shape");
-      return Response.json({ course: courseData });
+      return courseData ? { payload: { course: courseData } } : { reason: "course_shape", parsed };
     }
     const lesson = validateLesson(parsed, topic, course, level, sourceKind);
-    if (!lesson) throw new Error("invalid lesson shape");
-    return Response.json({ lesson });
-  } catch {
-    return Response.json(
-      { error: mode === "course" ? "Course maker sent an unclear course, so we did not save it. Tap Create course again." : "Lesson maker sent an unclear lesson, so we did not save it. Tap Create lesson again." },
-      { status: 502 }
-    );
+    return lesson ? { payload: { lesson } } : { reason: "lesson_shape", parsed };
   }
+
+  const attempts = [
+    { model: primaryModel, prompt, label: "primary" },
+    { model: primaryModel, prompt: null, label: "repair" },
+    { model: fallbackModel, prompt, label: "fallback" },
+  ];
+  let lastContent = "", lastReason = "unknown", saw429 = false;
+  for (const attempt of attempts) {
+    const userPrompt = attempt.label === "repair"
+      ? `Your previous JSON was invalid or incomplete (${lastReason}). Return a complete smaller valid JSON only, same exact shape as requested. Exactly 3 lessons if course, each script 6 short lines, each quiz 5, finalQuiz 5. Fix every missing field.\nOriginal request:\n${prompt}\nPrevious output excerpt:\n${lastContent.slice(0, 5000)}`
+      : attempt.prompt;
+    const result = await callGroq(attempt.model, userPrompt);
+    if (result.errorStatus === 429) { saw429 = true; continue; }
+    if (!result.content) { lastReason = `upstream_${result.errorStatus}`; continue; }
+    lastContent = result.content;
+    const checked = parseAndValidate(result.content);
+    if (checked.payload) return Response.json(checked.payload);
+    lastReason = result.finishReason === "length" ? "truncated" : checked.reason;
+    console.error("echoclass_generation_invalid", { attempt: attempt.label, model: attempt.model, mode, reason: lastReason });
+  }
+  if (saw429 && lastReason.startsWith("upstream")) {
+    return Response.json({ error: "Lesson maker is busy right now (free limit). Wait one minute, then tap Create again. The demo still works." }, { status: 429 });
+  }
+  return Response.json(
+    { error: mode === "course" ? "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again." : "Lesson maker could not finish a clear lesson this time, so we did not save it. Tap Create lesson again." },
+    { status: 502 }
+  );
 }
