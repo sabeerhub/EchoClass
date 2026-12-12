@@ -63,7 +63,8 @@ function validateLesson(raw, topic, course, level, sourceKind, minScript = 8) {
   const analysis = validateAnalysis(raw.analysis);
   // A PDF lesson must carry its document analysis; without it we do not save.
   if (sourceKind === "PDF" && !analysis) return null;
-  return { topic: title, course: course || "My course", level, chapters, transcript, keyPoints, quiz, ...(analysis ? { analysis } : {}) };
+  const idea = clean(raw.idea, 180);
+  return { topic: title, ...(idea ? { idea } : {}), course: course || "My course", level, chapters, transcript, keyPoints, quiz, ...(analysis ? { analysis } : {}) };
 }
 
 
@@ -85,18 +86,30 @@ function validateQuizList(raw, expected) {
   return quiz;
 }
 
-function validateCourse(raw, topic, course, level, sourceKind) {
+function finalQuizCount(lessonCount) { return lessonCount >= 12 ? 10 : lessonCount >= 6 ? 6 : 5; }
+
+// Lesson count follows how much there is to learn, not a fixed template:
+// small topic/photo 3, normal handout 6, big handout or full course 12.
+function chooseLessonCount({ sourceText, sourcePages, topic }) {
+  if (!sourceText) return topic ? 3 : 12;
+  const chars = sourceText.length;
+  if (chars > 12000 || sourcePages > 12) return 12;
+  if (chars > 4000 || sourcePages > 3) return 6;
+  return 3;
+}
+
+function validateCourse(raw, topic, course, level, sourceKind, expectedLessons = 3) {
   if (!raw || typeof raw !== "object") return null;
   // No handout: the course name the student typed is the course name.
   const title = (!sourceKind && course) ? course : clean(raw.title, 140) || topic;
-  if (!Array.isArray(raw.lessons) || raw.lessons.length < 2) return null;
+  if (!Array.isArray(raw.lessons) || raw.lessons.length < expectedLessons) return null;
   const lessons = [];
-  for (let i = 0; i < Math.min(raw.lessons.length, 3); i++) {
+  for (let i = 0; i < expectedLessons; i++) {
     const lesson = validateLesson(raw.lessons[i], `Lesson ${i + 1}`, course || title, level, sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX") ? "" : sourceKind, 5);
     if (!lesson) return null;
     lessons.push({ ...lesson, id: `lesson-${i + 1}` });
   }
-  const finalQuiz = validateQuizList(raw.finalQuiz, 5);
+  const finalQuiz = validateQuizList(raw.finalQuiz, finalQuizCount(expectedLessons));
   if (!finalQuiz) return null;
   const analysis = validateAnalysis(raw.analysis);
   if ((sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX")) && !analysis) return null;
@@ -156,6 +169,8 @@ export async function POST(request) {
         ? "More detail, common traps, still plain words."
         : "Exam focus: definition, numbered points in words, one example, exam answer shape.";
 
+  const lessonCount = mode === "course" ? chooseLessonCount({ sourceText, sourcePages, topic }) : 1;
+  const finalCount = finalQuizCount(lessonCount);
   const handoutBlock = !sourceText
     ? ""
     : (sourceKind === "PDF" || (sourceKind === "PPTX" || sourceKind === "DOCX"))
@@ -182,12 +197,12 @@ Course name: ${course || topic}
 Topic (optional): ${topic || "not given. Cover everything in the course."}
 Level: ${level}. ${levelGuide}${handoutBlock}
 Design the course like a kind teacher:
-- Exactly 3 lessons, in handout order when a handout is given. Each lesson is one clear part a student can finish in 5 to 8 minutes.
+- Exactly ${lessonCount} lessons, in handout order when a handout is given. This count was chosen from the size of the material: small topic 3, normal handout 6, big handout or full course 12. Each lesson teaches ONE clear idea only, a part a student can finish in 5 to 8 minutes. Do not squeeze two big ideas into one lesson; that is why bigger material gets more lessons.
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
 - Two voices in every lesson: Kavi explains, Maya asks and gives examples. Plain simple words. No shame words. Sweet tone.
-- Every lesson has its own quiz. The finalQuiz mixes questions from all lessons.
+- Learning loop in every lesson: listen to the one idea, answer a retrieval quiz from memory (questions test recall and use, not copying lines), weak parts get retaught simpler, student answers again until 100% mastery, then the next lesson opens. The finalQuiz mixes retrieval questions from all lessons as the final exam.
 - Teach ONLY from the handout when handout text is given. Do not add facts that are not in it. With no handout, teach the full course (or the narrowed topic) with correct school facts.
 Return ONLY JSON with this exact shape:
 {
@@ -195,6 +210,7 @@ Return ONLY JSON with this exact shape:
   "analysis": {"summary": "2 to 3 plain sentences: what this handout is about and how it is organized", "structure": ["main heading or section, in order"], "keyConcepts": ["key concept or definition"], "examPoints": ["point likely to be asked in an exam"]},
   "lessons": [{
     "title": "Lesson 1 title",
+    "idea": "the one idea this lesson teaches, in plain words",
     "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}],
     "chapters": [{"line": 0, "title": "chapter title"}],
     "keyPoints": ["short key point"],
@@ -202,9 +218,9 @@ Return ONLY JSON with this exact shape:
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons exactly 3. Each script exactly 6 lines, short lines, voices alternate, first line welcomes and names the lesson part, last line prepares for the quiz.
+Rules: lessons exactly ${lessonCount}. Each script exactly 6 lines, short lines, voices alternate, first line welcomes and names the lesson part, last line prepares for the quiz.
 Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
-finalQuiz exactly 5 questions mixed from all lessons. analysis is required when handout text is given.
+finalQuiz exactly ${finalCount} questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
   const prompt = mode === "course" ? coursePrompt : `Make one short podcast lesson for a tired student.
 Topic: ${topic || course}
@@ -229,7 +245,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
   const fallbackModel = "llama-3.1-8b-instant";
   const maxTokens = mode === "course" ? 6500 : 3000;
 
-  async function callGroq(model, userPrompt) {
+  async function callGroq(model, userPrompt, tokens = maxTokens) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
     try {
@@ -238,7 +254,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         signal: controller.signal,
         body: JSON.stringify({
-          model, temperature: 0.3, max_tokens: maxTokens,
+          model, temperature: 0.3, max_tokens: tokens,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: "You are EchoClass lesson maker. Return only valid complete JSON. Keep every string short. Plain words, correct facts." },
@@ -270,33 +286,111 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
       try { parsed = JSON.parse(content.slice(a, b + 1)); } catch { return { reason: "json_parse" }; }
     }
     if (mode === "course") {
-      const courseData = validateCourse(parsed, topic || course || "My handout course", course, level, sourceKind);
+      const courseData = validateCourse(parsed, topic || course || "My handout course", course, level, sourceKind, lessonCount);
       return courseData ? { payload: { course: courseData } } : { reason: "course_shape", parsed };
     }
     const lesson = validateLesson(parsed, topic, course, level, sourceKind);
     return lesson ? { payload: { lesson } } : { reason: "lesson_shape", parsed };
   }
 
-  const attempts = [
-    { model: primaryModel, prompt, label: "primary" },
-    { model: primaryModel, prompt: null, label: "repair" },
-    { model: fallbackModel, prompt, label: "fallback" },
-  ];
-  let lastContent = "", lastReason = "unknown", saw429 = false;
-  for (const attempt of attempts) {
-    const userPrompt = attempt.label === "repair"
-      ? `Your previous JSON was invalid or incomplete (${lastReason}). Return a complete smaller valid JSON only, same exact shape as requested. Exactly 3 lessons if course, each script 6 short lines, each quiz 5, finalQuiz 5. Fix every missing field.\nOriginal request:\n${prompt}\nPrevious output excerpt:\n${lastContent.slice(0, 5000)}`
-      : attempt.prompt;
-    const result = await callGroq(attempt.model, userPrompt);
-    if (result.errorStatus === 429) { saw429 = true; continue; }
-    if (!result.content) { lastReason = `upstream_${result.errorStatus}`; continue; }
-    lastContent = result.content;
-    const checked = parseAndValidate(result.content);
-    if (checked.payload) return Response.json(checked.payload);
-    lastReason = result.finishReason === "length" ? "truncated" : checked.reason;
-    console.error("echoclass_generation_invalid", { attempt: attempt.label, model: attempt.model, mode, reason: lastReason });
+  let saw429 = false;
+  // One generation step with repair retry + fallback model. Used for a whole
+  // small course, and for each batch of a big 8-lesson course, so no single
+  // JSON answer is ever too large to finish cleanly.
+  async function generateWithRepair(promptText, validate, repairHint, tokens = maxTokens) {
+    const attempts = [
+      { model: primaryModel, label: "primary" },
+      { model: primaryModel, label: "repair" },
+      { model: fallbackModel, label: "fallback" },
+    ];
+    let lastContent = "", lastReason = "unknown";
+    for (const attempt of attempts) {
+      const userPrompt = attempt.label === "repair"
+        ? `Your previous JSON was invalid or incomplete (${lastReason}). Return complete valid JSON only, same exact shape as requested. ${repairHint} Keep every string short. Fix every missing field.\nOriginal request:\n${promptText}\nPrevious output excerpt:\n${lastContent.slice(0, 5000)}`
+        : promptText;
+      const result = await callGroq(attempt.model, userPrompt, tokens);
+      if (result.errorStatus === 429) { saw429 = true; lastReason = "upstream_429"; continue; }
+      if (!result.content) { lastReason = `upstream_${result.errorStatus}`; continue; }
+      lastContent = result.content;
+      let parsed;
+      try { parsed = JSON.parse(result.content); }
+      catch {
+        const a = result.content.indexOf("{"), b = result.content.lastIndexOf("}");
+        if (a < 0 || b <= a) { lastReason = "json_parse"; continue; }
+        try { parsed = JSON.parse(result.content.slice(a, b + 1)); } catch { lastReason = "json_parse"; continue; }
+      }
+      const value = validate(parsed);
+      if (value) return { value };
+      lastReason = result.finishReason === "length" ? "truncated" : "shape";
+      console.error("echoclass_generation_invalid", { attempt: attempt.label, model: attempt.model, mode, reason: lastReason, lessonCount });
+    }
+    return { reason: lastReason };
   }
-  if (saw429 && lastReason.startsWith("upstream")) {
+
+  const repairHint = mode === "course"
+    ? `Exactly ${lessonCount} lessons, each one idea, each script 6 short lines, each quiz 5, finalQuiz ${finalCount}.`
+    : "Script 8 short lines, quiz 5.";
+
+  if (mode === "course" && lessonCount >= 6) {
+    // Normal (6) and big/full (12) courses generate in small batches so no
+    // single JSON answer is too large: 6 = 3+3, 12 = 4+4+4. Each later batch
+    // is told earlier lesson titles so nothing repeats and lessons build in
+    // teaching order. Final exam quiz rides in the last batch.
+    const batchSize = lessonCount >= 12 ? 4 : 3;
+    const batchPrompt = (from, to, prevTitles) => `Make lessons ${from} to ${to} of a ${lessonCount}-lesson course for a tired university student.
+Course name: ${course || topic}
+Topic (optional): ${topic || "not given. Cover everything in the course."}
+Level: ${level}. ${levelGuide}${handoutBlock}
+${prevTitles.length ? `Lessons 1 to ${from - 1} are already made with these titles, do not repeat them: ${prevTitles.join(" | ")}. Continue in teaching order${sourceText ? " and handout order" : ""}, building on them.` : `Start from the beginning: foundations first${sourceText ? ", following the handout order" : ", then core parts in university teaching order"}. Plan the whole ${lessonCount}-lesson arc in your head so later lessons have room.`}
+Each lesson teaches ONE clear idea only. Two voices: Kavi explains, Maya asks and gives examples. Plain simple words, sweet tone, no shame words.
+Learning loop: listen, retrieval quiz from memory, weak parts retaught simpler, answer again until 100% mastery, next lesson opens.
+${sourceText ? "Teach ONLY from the handout. Do not add facts that are not in it." : "Teach correct school facts for the full course."}
+Return ONLY JSON:
+{
+  ${from === 1 ? `"title": "course title", "analysis": {"summary": "2 to 3 plain sentences", "structure": ["main section in order"], "keyConcepts": ["key concept"], "examPoints": ["exam point"]},` : ""}
+  "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Kavi or Maya", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
+  "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
+}
+Rules: lessons exactly ${to - from + 1}. Each script exactly 6 short lines, voices alternate. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+    const validateBatch = (from, to) => (raw) => {
+      if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
+      const lessons = [];
+      for (let i = 0; i < to - from + 1; i++) {
+        const lesson = validateLesson(raw.lessons[i], `Lesson ${from + i}`, course || topic, level, "", 5);
+        if (!lesson) return null;
+        lessons.push(lesson);
+      }
+      if (to === lessonCount && !validateQuizList(raw.finalQuiz, finalCount)) return null;
+      if (from === 1 && sourceText && !validateAnalysis(raw.analysis)) return null;
+      return { title: clean(raw.title, 140), analysis: raw.analysis, lessons, rawLessons: raw.lessons.slice(0, to - from + 1), finalQuiz: raw.finalQuiz };
+    };
+    let title = "", analysis, finalQuiz, prevTitles = [];
+    const rawLessons = [];
+    let batchOk = true;
+    for (let from = 1; from <= lessonCount; from += batchSize) {
+      const to = Math.min(from + batchSize - 1, lessonCount);
+      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 6 short lines, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
+      const batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 6500);
+      if (!batch.value) { batchOk = false; break; }
+      if (from === 1) { title = batch.value.title; analysis = batch.value.analysis; }
+      if (to === lessonCount) finalQuiz = batch.value.finalQuiz;
+      rawLessons.push(...batch.value.rawLessons);
+      prevTitles.push(...batch.value.lessons.map((l) => l.topic));
+    }
+    if (batchOk) {
+      const combined = { title, analysis, lessons: rawLessons, finalQuiz };
+      const courseData = validateCourse(combined, topic || course || "My handout course", course, level, sourceKind, lessonCount);
+      if (courseData) return Response.json({ course: courseData });
+    }
+  } else {
+    const single = await generateWithRepair(prompt, (parsed) => {
+      const checked = parseAndValidate(JSON.stringify(parsed));
+      return checked.payload || null;
+    }, repairHint);
+    if (single.value) return Response.json(single.value);
+    var lastReason = single.reason || "unknown";
+  }
+  if (saw429 && (typeof lastReason === "undefined" || String(lastReason).startsWith("upstream"))) {
     return Response.json({ error: "Lesson maker is busy right now (free limit). Wait one minute, then tap Create again. The demo still works." }, { status: 429 });
   }
   return Response.json(

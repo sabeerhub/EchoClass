@@ -24,11 +24,12 @@ Most study apps give you more text to read. EchoClass gives you a teacher in you
 
 ## How it works
 
-1. **Upload** a handout, photo, or type a topic
-2. **Listen** — a short two-voice podcast lesson in plain words
-3. **Answer** — a quiz checks what you really understood
-4. **Reteach** — only the weak parts, explained simpler
-5. **Master** — your mastery score rises, next review is scheduled
+1. **Upload** a handout (PDF, PPT, DOC), a photo, or type a course name
+2. **Course is sized to the material** — small topic or photo: 3 lessons; normal handout: 6 lessons; big handout or full course: 12 lessons. Each lesson teaches one clear idea
+3. **Listen** — a short two-voice podcast lesson in plain words
+4. **Answer** — a retrieval quiz from memory checks what you really understood
+5. **Reteach** — only the weak parts, explained simpler, answer again until 100% mastery opens the next lesson
+6. **Final exam** — mixed questions from every lesson
 
 > Teach → test → reteach the weak part. Not another AI summary. A loop that ends in mastery.
 
@@ -82,6 +83,7 @@ Global standard, no AI-generated design. Reference-first, hand-built design syst
 - [ ] Test with 10 real students, publish before/after results
 - [ ] Demo video and article
 - [ ] Submit — 14 January 2027
+- [ ] After the hackathon: video and cartoon explanation for each lesson idea, beside the podcast voice
 
 ## AWS Amplify Your Ideas
 
