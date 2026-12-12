@@ -1,89 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
+import { DEMO, DEMO_COURSE } from "./demo-course";
 
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
    (one question at a time, instant feedback, reteach, mastery).
    Real phase 1: browser Web Speech API voices (Kavi and Jordan, line by
    line), lesson creation through the server API route. No fake users. */
-
-const DEMO = {
-  id: "demo-photosynthesis",
-  topic: "Photosynthesis: How Plants Make Food",
-  course: "Biology",
-  level: "Exam",
-  demo: true,
-  chapters: [
-    { line: 0, title: "What photosynthesis is" },
-    { line: 3, title: "What the plant needs" },
-    { line: 6, title: "What the plant makes" },
-    { line: 9, title: "Why it matters and exam shape" },
-  ],
-  transcript: [
-    { who: "Kavi", text: "Welcome. One topic only: photosynthesis, how plants make their own food. Plain words, step by step." },
-    { who: "Jordan", text: "A plant cannot go to the market. It makes food inside its leaves, using sunlight. That making process is photosynthesis." },
-    { who: "Kavi", text: "Say the definition like this: photosynthesis is how green plants make food from sunlight, water, and carbon dioxide." },
-    { who: "Jordan", text: "The plant needs three things. One, sunlight. Two, water from the soil, through the roots. Three, carbon dioxide from the air, through tiny holes in the leaf." },
-    { who: "Kavi", text: "Inside the leaf is a green colour called chlorophyll. Chlorophyll catches the sunlight. No chlorophyll, no catching light." },
-    { who: "Jordan", text: "Think of the leaf as a small kitchen. Sunlight is the fire. Water and carbon dioxide are the ingredients. Chlorophyll is the cook." },
-    { who: "Kavi", text: "The kitchen makes two things. First, glucose, the plant food, a kind of sugar. The plant uses it to grow." },
-    { who: "Jordan", text: "Second, oxygen. The plant releases oxygen into the air. That is the oxygen we breathe. Thank you, leaf." },
-    { who: "Kavi", text: "Careful, common trap: plants do not eat soil. Soil gives water and minerals, but the food itself is made in the leaf." },
-    { who: "Jordan", text: "Why it matters: almost all life eats plants, or eats animals that ate plants. Photosynthesis feeds the world and fills the air with oxygen." },
-    { who: "Kavi", text: "Exam shape: definition first. Then needs, numbered. Then products, numbered. Then one sentence on why it matters." },
-    { who: "Jordan", text: "That is the whole topic. Needs in, food and oxygen out. Now answer gently. Weak parts get fixed, one at a time." },
-  ],
-  keyPoints: [
-    "Photosynthesis: green plants make food from sunlight, water, and carbon dioxide.",
-    "Needs: sunlight, water, carbon dioxide. Chlorophyll catches the light.",
-    "Makes: glucose (plant food) and oxygen (released into the air).",
-    "Trap: plants do not eat soil. Food is made in the leaf.",
-    "Exam answer: definition, needs, products, why it matters.",
-  ],
-  quiz: [
-    {
-      q: "What is photosynthesis?",
-      options: ["Plants eating soil", "Green plants making food from sunlight, water, and carbon dioxide", "Plants sleeping at night"],
-      answer: 1,
-      weak: "Definition of photosynthesis",
-      explain: "It is food-making in the leaf: sunlight, water, and carbon dioxide become glucose and oxygen.",
-      reteach: "Say it like this: the leaf is a kitchen. Sunlight, water, and carbon dioxide go in. Plant food and oxygen come out.",
-    },
-    {
-      q: "Which three things does the plant need?",
-      options: ["Sunlight, water, carbon dioxide", "Soil, sand, stones", "Rain, wind, thunder"],
-      answer: 0,
-      weak: "What the plant needs",
-      explain: "Sunlight for energy, water from roots, carbon dioxide from air through the leaf.",
-      reteach: "Three needs only: sunlight, water, carbon dioxide. Fire, ingredient, ingredient. Soil is not food.",
-    },
-    {
-      q: "What does chlorophyll do?",
-      options: ["It makes the roots long", "It catches sunlight in the leaf", "It drinks water"],
-      answer: 1,
-      weak: "Chlorophyll catches light",
-      explain: "Chlorophyll is the green colour in the leaf. Its job is catching sunlight.",
-      reteach: "Green leaf, green chlorophyll. Chlorophyll is the cook that catches the fire, the sunlight.",
-    },
-    {
-      q: "What two things does photosynthesis make?",
-      options: ["Glucose and oxygen", "Water and soil", "Carbon dioxide and sunlight"],
-      answer: 0,
-      weak: "What the plant makes",
-      explain: "Glucose feeds the plant. Oxygen goes into the air for us to breathe.",
-      reteach: "Out of the kitchen: glucose for the plant, oxygen for the air. Needs go in, these two come out.",
-    },
-    {
-      q: "Why does photosynthesis matter to us?",
-      options: ["It makes leaves pretty", "It feeds almost all life and gives oxygen", "It makes rain fall"],
-      answer: 1,
-      weak: "Why photosynthesis matters",
-      explain: "Almost all life eats plants or plant-eaters, and the oxygen we breathe comes from photosynthesis.",
-      reteach: "Food chain starts with the leaf, and our oxygen comes from the leaf. That is why it matters.",
-    },
-  ],
-};
 
 function Icon({ d, size = 22 }) {
   return (
@@ -100,12 +24,20 @@ const PauseIcon = ({ size = 30 }) => (
 );
 
 export default function Home() {
-  const [view, setView] = useState("home"); // home | login | signup | player | quiz | reteach | mastery
+  const [view, setView] = useState("home"); // home | login | signup | app | course | player | quiz | reteach | mastery
   const [lesson, setLesson] = useState(DEMO);
   const [saved, setSaved] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [activeCourse, setActiveCourse] = useState(DEMO_COURSE);
+  const [activeLessonIndex, setActiveLessonIndex] = useState(0);
+  const [quizContext, setQuizContext] = useState("lesson"); // lesson | final
+  const [progress, setProgress] = useState({}); // courseId -> {completed:{lessonId:{mastery}}, final:{mastery}}
   const [form, setForm] = useState({ topic: "", course: "", level: "Exam" });
   const [formError, setFormError] = useState("");
-  const [uploadNote, setUploadNote] = useState("");
+  const [handout, setHandout] = useState(null); // {name, kind, text} extracted on this phone
+  const [reading, setReading] = useState(null); // {label, pct} while extracting
+  const [handoutError, setHandoutError] = useState("");
+  const fileInputRef = useRef(null);
   const [authNote, setAuthNote] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [authErrors, setAuthErrors] = useState({});
@@ -151,12 +83,46 @@ export default function Home() {
     try {
       const raw = localStorage.getItem("echoclass-lessons-v1");
       if (raw) setSaved(JSON.parse(raw));
+      const rawCourses = localStorage.getItem("echoclass-courses-v1");
+      if (rawCourses) setCourses(JSON.parse(rawCourses));
+      const rawProgress = localStorage.getItem("echoclass-course-progress-v1");
+      if (rawProgress) setProgress(JSON.parse(rawProgress));
     } catch {}
   }, []);
 
   const persist = (list) => {
     setSaved(list);
     try { localStorage.setItem("echoclass-lessons-v1", JSON.stringify(list)); } catch {}
+  };
+  const persistCourses = (list) => {
+    setCourses(list);
+    try { localStorage.setItem("echoclass-courses-v1", JSON.stringify(list)); } catch {}
+  };
+  const persistProgress = (next) => {
+    setProgress(next);
+    try { localStorage.setItem("echoclass-course-progress-v1", JSON.stringify(next)); } catch {}
+  };
+  const courseProgress = (course) => progress[course?.id] || { completed: {}, final: null };
+  // 100% mastery only: a lesson counts as done, and unlocks the next
+  // lesson, only when every weak part has been fixed after reteach.
+  const lessonMastered = (course, lessonId) => courseProgress(course).completed?.[lessonId]?.mastery === 100;
+  const masteredCount = (course) => course.lessons.filter((l) => lessonMastered(course, l.id)).length;
+  const lessonUnlocked = (course, index) => {
+    if (index === 0) return true;
+    return lessonMastered(course, course.lessons[index - 1].id);
+  };
+  const openCourse = (course) => {
+    stopVoice();
+    setActiveCourse(course);
+    setView("course");
+    window.scrollTo({ top: 0 });
+  };
+  const openCourseLesson = (course, index) => {
+    if (!lessonUnlocked(course, index)) return;
+    setActiveCourse(course);
+    setActiveLessonIndex(index);
+    setQuizContext("lesson");
+    openLesson(course.lessons[index]);
   };
 
   const pickVoices = () => {
@@ -260,28 +226,172 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   };
 
+  const MAX_HANDOUT_BYTES = 10 * 1024 * 1024;
+  const readHandout = async (file) => {
+    setHandoutError(""); setHandout(null);
+    if (!file) return;
+    if (file.size > MAX_HANDOUT_BYTES) {
+      setHandoutError("That file is too large. Keep it under 10 MB, or take a clear photo of one page.");
+      return;
+    }
+    const name = file.name || "handout";
+    const ext = name.split(".").pop()?.toLowerCase() || "";
+    const isPdf = file.type === "application/pdf" || ext === "pdf";
+    const isPptx = ext === "pptx" || file.type === "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    const isDocx = ext === "docx" || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    if (ext === "doc" || ext === "ppt") {
+      setHandoutError("That is an old " + ext.toUpperCase() + " file. Please save it as " + (ext === "doc" ? "DOCX or PDF" : "PPTX or PDF") + " first, then add it again. Or take a clear photo of one page.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    const isTxt = file.type === "text/plain" || ext === "txt" || ext === "md";
+    const isImage = file.type.startsWith("image/") || ["jpg", "jpeg", "png", "webp"].includes(ext);
+    if (!isPdf && !isPptx && !isDocx && !isTxt && !isImage) {
+      setHandoutError("That file type is not supported yet. Use a PDF, PPTX, DOCX, photo, or text file.");
+      return;
+    }
+    let pdfPages = 0;
+    let scannedPages = 0;
+    try {
+      let text = "";
+      if (isTxt) {
+        setReading({ label: "Analyzing your handout…", pct: 50 });
+        text = await file.text();
+      } else if (isPdf) {
+        setReading({ label: "Analyzing your handout…", pct: 5 });
+        const pdfjs = await import("pdfjs-dist");
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        const data = new Uint8Array(await file.arrayBuffer());
+        const pdf = await pdfjs.getDocument({ data }).promise;
+        pdfPages = pdf.numPages;
+        const pages = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          setReading({ label: "Analyzing your handout…", pct: Math.round((p / pdf.numPages) * 100) });
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          const pageText = content.items.map((item) => item.str).join(" ").trim();
+          if (pageText.length < 20) scannedPages += 1;
+          pages.push(`[Page ${p}]\n${pageText}`);
+        }
+        text = pages.join("\n\n");
+      } else if (isPptx || isDocx) {
+        setReading({ label: "Analyzing your handout…", pct: 10 });
+        const JSZip = (await import("jszip")).default;
+        const zip = await JSZip.loadAsync(file);
+        const xmlText = (xml) => {
+          const doc = new DOMParser().parseFromString(xml, "text/xml");
+          return [...doc.getElementsByTagName("a:t"), ...doc.getElementsByTagName("w:t")]
+            .map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+        };
+        if (isPptx) {
+          const slideNames = Object.keys(zip.files)
+            .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+            .sort((a, b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
+          if (!slideNames.length) throw new Error("no slides");
+          pdfPages = slideNames.length;
+          const parts = [];
+          for (let i = 0; i < slideNames.length; i++) {
+            setReading({ label: "Analyzing your handout…", pct: Math.round(((i + 1) / slideNames.length) * 100) });
+            const slideXml = await zip.file(slideNames[i]).async("string");
+            let part = "[Slide " + (i + 1) + "]\n" + xmlText(slideXml);
+            const noteName = "ppt/notesSlides/notesSlide" + (i + 1) + ".xml";
+            if (zip.file(noteName)) {
+              const notes = xmlText(await zip.file(noteName).async("string"));
+              if (notes) part += "\nSpeaker notes: " + notes;
+            }
+            parts.push(part);
+          }
+          text = parts.join("\n\n");
+        } else {
+          const docFile = zip.file("word/document.xml");
+          if (!docFile) throw new Error("no document");
+          const xml = await docFile.async("string");
+          const doc = new DOMParser().parseFromString(xml, "text/xml");
+          const paragraphs = [...doc.getElementsByTagName("w:p")]
+            .map((para) => [...para.getElementsByTagName("w:t")].map((n) => n.textContent).join(""))
+            .map((t) => t.trim()).filter(Boolean);
+          text = paragraphs.length ? paragraphs.join("\n") : xmlText(xml);
+          setReading({ label: "Analyzing your handout…", pct: 100 });
+        }
+      } else {
+        setReading({ label: "Analyzing your handout…", pct: 5 });
+        const { createWorker } = await import("tesseract.js");
+        const worker = await createWorker("eng", 1, {
+          workerPath: "/tesseract/worker.min.js",
+          corePath: "/tesseract",
+          langPath: "/tesseract/lang",
+          gzip: true,
+          logger: (m) => {
+            if (m.status === "recognizing text") {
+              setReading({ label: "Analyzing your handout…", pct: Math.max(5, Math.round(m.progress * 100)) });
+            }
+          },
+        });
+        try {
+          const result = await worker.recognize(file);
+          text = result?.data?.text || "";
+        } finally {
+          await worker.terminate();
+        }
+      }
+      const cleaned = text.replace(/\s+\n/g, "\n").trim();
+      const realChars = cleaned.replace(/\[Page \d+\]/g, "").trim().length;
+      if (realChars < 40) {
+        setHandoutError(isPptx || isDocx
+          ? "We could not read enough words from that file. It may be mostly pictures. Try the PDF version, or take a clear photo of one page."
+          : isImage
+          ? "We could not read enough words from that photo. Try brighter light, hold the phone straight, or type your course name below."
+          : isPdf
+            ? "This PDF looks scanned: its pages are pictures with no readable text inside, so we cannot analyze it yet. Take a clear photo of one page and upload the photo instead, or type your course name below."
+            : "We could not read enough text from that file. Try another file, or type your course name below.");
+        return;
+      }
+      setHandout({ name, kind: isPdf ? "PDF" : isPptx ? "PPTX" : isDocx ? "DOCX" : isTxt ? "Text" : "Photo", text: cleaned.slice(0, 30000), pages: pdfPages, scannedPages });
+    } catch {
+      setHandoutError(isPdf
+        ? "That PDF could not be opened here. It may be locked with a password or damaged. Try another PDF, a photo of one page, or type your course name below."
+        : "That file could not be read here. Try another photo or PDF, or type your course name below.");
+    } finally {
+      setReading(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const createLesson = async (e) => {
     e.preventDefault();
-    if (creating) return;
-    if (!form.topic.trim()) { setFormError("Topic is required. Example: Photosynthesis."); return; }
+    if (creating || reading) return;
+    const sourceText = handout?.text?.trim() || "";
+    if (!sourceText && !form.course.trim()) { setFormError("Add your handout first: PDF, PPTX, DOCX, or photo. No handout? Type your course name below. Topic is optional."); return; }
+    if (sourceText && sourceText.length < 40) { setFormError("That handout text is too short. Add more text, or type your course name below."); return; }
     setFormError(""); setCreating(true);
     try {
       const res = await fetch("/api/lesson", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: form.topic.trim(), course: form.course.trim(), level: form.level }),
+        body: JSON.stringify({
+          mode: "course",
+          topic: form.topic.trim(),
+          course: form.course.trim(),
+          level: form.level,
+          ...(sourceText ? { sourceText: sourceText.slice(0, 30000), sourceKind: handout.kind, sourceName: handout.name, sourcePages: handout.pages || 0 } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.lesson) {
-        setFormError(data.error || "Lesson maker could not finish. Breathe, then tap Create lesson again.");
+      if (!res.ok || !data.course) {
+        setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
         return;
       }
-      const l = { ...data.lesson, id: "lesson-" + Date.now(), demo: false };
-      const record = { id: l.id, topic: l.topic, course: l.course, level: l.level, mastery: null, createdAt: Date.now(), lesson: l };
-      persist([record, ...saved.filter((s) => s.id !== record.id)]);
-      openLesson(l);
+      const courseData = {
+        ...data.course,
+        id: "course-" + Date.now(),
+        demo: false,
+        lessons: data.course.lessons.map((l, i) => ({ ...l, id: "course-" + Date.now() + "-lesson-" + (i + 1) })),
+      };
+      const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
+      persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
+      openCourse(courseData);
     } catch {
-      setFormError("No connection to the lesson maker. Check your data, then tap Create lesson again.");
+      setFormError("No connection to the course maker. Check your data, then tap Create course again.");
     } finally {
       setCreating(false);
     }
@@ -289,6 +399,7 @@ export default function Home() {
 
   const startQuiz = () => {
     stopVoice();
+    setQuizContext("lesson");
     setQi(0); setPicked(null); setConfidence(null); setChecked(false);
     setAnswers([]); setReteachPicks({}); setReteachDone({}); setReteachStep(0);
     setView("quiz");
@@ -309,7 +420,7 @@ export default function Home() {
       setQi(qi + 1); setPicked(null); setConfidence(null); setChecked(false);
     } else {
       if (answers.some((a) => !a.correct)) setView("reteach");
-      else { persist(saved.map((s) => (s.id === lesson.id ? { ...s, mastery: masteryAfter } : s))); setView("mastery"); }
+      else finishMastery();
     }
     window.scrollTo({ top: 0 });
   };
@@ -320,9 +431,40 @@ export default function Home() {
   const masteryAfter = Math.round(((firstScore + fixedCount) / lesson.quiz.length) * 100);
   const weakIndexes = answers.map((a, i) => (!a.correct ? i : -1)).filter((i) => i >= 0);
 
+  const passed = masteryAfter === 100; // any first score -> reteach weak parts -> 100% unlocks next
   const finishMastery = () => {
     persist(saved.map((s) => (s.id === lesson.id ? { ...s, mastery: masteryAfter } : s)));
+    const current = courseProgress(activeCourse);
+    if (quizContext === "final" && passed) {
+      persistProgress({ ...progress, [activeCourse.id]: { ...current, final: { mastery: masteryAfter, passedAt: Date.now() } } });
+    } else if (passed) {
+      persistProgress({
+        ...progress,
+        [activeCourse.id]: {
+          ...current,
+          completed: { ...(current.completed || {}), [lesson.id]: { mastery: masteryAfter, passedAt: Date.now() } },
+        },
+      });
+    }
     setView("mastery");
+    window.scrollTo({ top: 0 });
+  };
+  const startFinalQuiz = () => {
+    stopVoice();
+    setQuizContext("final");
+    setLesson({
+      id: activeCourse.id + "-final",
+      topic: "Final exam quiz",
+      course: activeCourse.course,
+      level: activeCourse.level,
+      chapters: [],
+      transcript: [],
+      keyPoints: [],
+      quiz: activeCourse.finalQuiz,
+    });
+    setQi(0); setPicked(null); setConfidence(null); setChecked(false);
+    setAnswers([]); setReteachPicks({}); setReteachDone({}); setReteachStep(0);
+    setView("quiz");
     window.scrollTo({ top: 0 });
   };
 
@@ -347,7 +489,7 @@ export default function Home() {
         </nav>
         <div className="auth-actions">
           {authed ? (<>
-            <Button variant="secondary" className="h-11 rounded-full px-5 text-[15px] font-semibold shadow-none" onClick={() => { setView("app"); setTimeout(() => document.getElementById("lessons")?.scrollIntoView({ behavior: "smooth" }), 50); }}>My lessons</Button>
+            <Button variant="secondary" className="h-11 rounded-full px-5 text-[15px] font-semibold shadow-none" onClick={() => { setView("app"); setTimeout(() => document.getElementById("lessons")?.scrollIntoView({ behavior: "smooth" }), 50); }}>My courses</Button>
             <Button className="h-11 rounded-full px-5 text-[15px] font-semibold text-black shadow-none" onClick={() => { setAuthed(false); setView("home"); }}>Log out</Button>
           </>) : (<>
             <Button variant="secondary" className="h-11 rounded-full px-5 text-[15px] font-semibold shadow-none" onClick={() => { setAuthNote(""); setView("login"); }}>Log in</Button>
@@ -374,17 +516,17 @@ export default function Home() {
               </button>
             </div>
             {authed ? (<>
-              <a href="#create" onClick={() => { setView("app"); closeNav(); }}>Create lesson</a>
-              <a href="#lessons" onClick={() => { setView("app"); closeNav(); }}>My lessons</a>
+              <a href="#create" onClick={() => { setView("app"); closeNav(); }}>Create course</a>
+              <a href="#lessons" onClick={() => { setView("app"); closeNav(); }}>My courses</a>
             </>) : (<>
               <a href="#features" onClick={() => { setView("home"); closeNav(); }}>Features</a>
               <a href="#how" onClick={() => { setView("home"); closeNav(); }}>How it works</a>
               <a href="#faq" onClick={() => { setView("home"); closeNav(); }}>FAQ</a>
             </>)}
-            <button type="button" onClick={() => { closeNav(); openLesson(DEMO); }}>Demo lesson</button>
+            <button type="button" onClick={() => { closeNav(); openCourse(DEMO_COURSE); }}>Demo course</button>
             <div className="mobile-nav-auth">
               {authed ? (<>
-                <Button variant="secondary" className="h-[52px] w-full rounded-full text-[16px] font-semibold shadow-none" onClick={() => { closeNav(); setView("app"); }}>My lessons</Button>
+                <Button variant="secondary" className="h-[52px] w-full rounded-full text-[16px] font-semibold shadow-none" onClick={() => { closeNav(); setView("app"); }}>My courses</Button>
                 <Button className="h-[52px] w-full rounded-full text-[16px] font-semibold text-black shadow-none" onClick={() => { closeNav(); setAuthed(false); setView("home"); }}>Log out</Button>
               </>) : (<>
                 <Button variant="secondary" className="h-[52px] w-full rounded-full text-[16px] font-semibold shadow-none" onClick={() => { closeNav(); setAuthNote(""); setView("login"); window.scrollTo({ top: 0 }); }}>Log in</Button>
@@ -403,7 +545,7 @@ export default function Home() {
           <div className="auth-card">
             <img className="auth-logo" src="/favicon.svg" alt="EchoClass logo" width="56" height="56" />
             <h1 className="auth-title">{view === "login" ? "Welcome back." : "Create your account."}</h1>
-            <p className="lead-small">{view === "login" ? "Log in to create lessons and open My lessons." : "Start learning. Create lessons and save your mastery."}</p>
+            <p className="lead-small">{view === "login" ? "Log in to create courses and open My courses." : "Start learning. Add your handout, master lesson by lesson."}</p>
             <form className="auth-form" noValidate onSubmit={(e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
@@ -441,7 +583,7 @@ export default function Home() {
               <button className="btn btn-big btn-full" type="submit">{view === "login" ? "Log in" : "Sign up"}</button>
             </form>
             <div className="auth-divider" aria-hidden="true"><span>or</span></div>
-            <button className="btn btn-ghost btn-full" onClick={() => openLesson(DEMO)}>Try demo lesson, no account needed</button>
+            <button className="btn btn-ghost btn-full" onClick={() => openCourse(DEMO_COURSE)}>Try demo course, no account needed</button>
             <p className="auth-switch">
               {view === "login" ? "New here? " : "Already have an account? "}
               <button onClick={() => { setAuthNote(""); setAuthErrors({}); setForgotNote(""); setView(view === "login" ? "signup" : "login"); }}>{view === "login" ? "Sign up" : "Log in"}</button>
@@ -455,34 +597,34 @@ export default function Home() {
             <div className="hero-copy">
               <p className="eyebrow">For students with too many courses and no time</p>
               <h1>Listen. Answer.<br /><span className="orange-text">Master.</span></h1>
-              <p className="lead">Teacher that fits in your ear.</p>
+              <p className="lead">Add your handout. EchoClass makes Lesson 1, Lesson 2, Lesson 3. Teacher that fits in your ear.</p>
               <div className="cta-row">
-                <Button className="h-[54px] rounded-full px-8 text-[17px] font-semibold text-black shadow-none" onClick={() => openLesson(DEMO)}>Start demo</Button>
-                <Button variant="secondary" className="h-[54px] rounded-full px-8 text-[17px] font-semibold shadow-none" onClick={requireAuth}>Create lesson</Button>
+                <Button className="h-[54px] rounded-full px-8 text-[17px] font-semibold text-black shadow-none" onClick={() => openCourse(DEMO_COURSE)}>Start demo course</Button>
+                <Button variant="secondary" className="h-[54px] rounded-full px-8 text-[17px] font-semibold shadow-none" onClick={requireAuth}>Create from handout</Button>
               </div>
               <article className="hero-lesson">
                 <img src="/favicon.svg" alt="" width="52" height="52" />
                 <div className="lesson-meta">
                   <h2>Photosynthesis: How Plants Make Food</h2>
-                  <p>Biology · Demo lesson · Two voices</p>
+                  <p>Biology · Demo course · 3 lessons · Final exam quiz</p>
                 </div>
-                <button className="play-btn play-small" aria-label="Play demo lesson" onClick={() => openLesson(DEMO)}><PlayIcon size={22} /></button>
+                <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
               </article>
               <div className="product-preview" aria-label="EchoClass lesson preview">
-                <div className="preview-head"><span>Biology · Photosynthesis</span><span>Demo lesson · No account needed</span></div>
+                <div className="preview-head"><span>Biology · Photosynthesis course</span><span>Demo course · No account needed</span></div>
                 <div className="preview-body">
                   <img src="/favicon.svg" alt="" width="72" height="72" />
                   <div>
-                    <h2>Photosynthesis: How Plants Make Food</h2>
-                    <p>Kavi and Jordan · Plain words · Chapters and transcript</p>
+                    <h2>Lesson 1: What Photosynthesis Is</h2>
+                    <p>Pass the quiz, Lesson 2 opens. Kavi and Jordan, plain words.</p>
                   </div>
-                  <button className="play-btn play-small" aria-label="Open demo lesson player" onClick={() => openLesson(DEMO)}><PlayIcon size={22} /></button>
+                  <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
                 </div>
                 <div className="preview-progress" aria-hidden="true"><span /></div>
                 <ol className="preview-chapters">
-                  <li><span>1</span>What photosynthesis is</li>
-                  <li><span>2</span>What the plant needs</li>
-                  <li><span>3</span>What the plant makes</li>
+                  <li><span>1</span>What Photosynthesis Is</li>
+                  <li><span>2</span>What the Plant Makes</li>
+                  <li><span>3</span>Why It Matters and Exam Shape</li>
                 </ol>
                 <p className="preview-note">Real voices from your phone or browser. Press play and hear Kavi and Jordan. Transcript and quiz follow along.</p>
               </div>
@@ -491,10 +633,10 @@ export default function Home() {
 
           <section className="wrap" id="features">
             <h2 className="section-title">Features</h2>
-            <p className="lead-small">Built for one job: understand the topic, find the weak part, fix only that part.</p>
+            <p className="lead-small">Built for one job: turn your handout into small lessons, find the weak part, fix only that part.</p>
             <div className="features-grid">
               {[
-                ["Podcast lesson, plain words", "Two voices explain one topic step by step. No long grammar. Listen while you walk, cook, or ride."],
+                ["Handout becomes a course", "Add PDF, PPTX, DOCX, or photo. AI splits it into Lesson 1, Lesson 2, Lesson 3, each with its own quiz."],
                 ["Quiz with confidence", "One question at a time. You say Sure, Not sure, or Guessing before you check, so guessing cannot hide."],
                 ["Reteach weak parts", "Not yet is not the end. EchoClass reteaches only the weak part, simpler, then asks again gently."],
                 ["Mastery score", "See your score before and after reteach. Honest numbers from your own answers, nothing invented."],
@@ -510,9 +652,9 @@ export default function Home() {
             <h2 className="section-title">How it works</h2>
             <div className="steps">
               {[
-                ["1", "Listen", "Type a topic or use your handout. Hear a short two-voice lesson in plain words, with chapters and a transcript you can follow."],
-                ["2", "Answer", "One question at a time. Say how sure you are, then check. You get the reason at once, with encouragement."],
-                ["3", "Master", "Parts that are not yet clear become weak parts. EchoClass reteaches only those parts, simpler, then checks you again. Your mastery score rises."],
+                ["1", "Add handout", "PDF, PPTX, DOCX, or photo. AI analyzes it and splits it into Lesson 1, Lesson 2, Lesson 3. No handout? Type the course name for a full course."],
+                ["2", "Listen and answer", "Hear one small two-voice lesson, then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
+                ["3", "Master", "Weak parts are retaught simpler, one at a time. Finish all lessons, then take the final mixed exam quiz."],
               ].map(([n, t, d]) => (
                 <article className="step-card" key={n}>
                   <span className="step-num" aria-hidden="true">{n}</span>
@@ -527,10 +669,10 @@ export default function Home() {
             <h2 className="section-title">Questions</h2>
             <div className="faq-list">
               {[
-                ["Is the demo free?", "Yes. The Photosynthesis demo lesson and quiz are free to try here, no account needed."],
-                ["Do I need an account?", "The demo lesson is open to everyone. Create lesson and My lessons need log in or sign up first. Accounts are demo for now and no password is stored. Lessons you make are saved on this phone only."],
+                ["Is the demo free?", "Yes. The Photosynthesis demo course, 3 lessons and final exam quiz, is free to try here, no account needed."],
+                ["Do I need an account?", "The demo course is open to everyone. Create course and My courses need log in or sign up first. Accounts are demo for now and no password is stored. Lessons you make are saved on this phone only."],
                 ["Can the lesson make a mistake?", "Yes. AI can make mistakes. Always check the lesson against your handout, and tell your lecturer if something does not match."],
-                ["What happens when I am not yet correct?", "No shame. EchoClass marks that part as weak, reteaches only that part in simpler words, then asks you again gently. Your mastery score shows before and after."],
+                ["What happens when I am not yet correct?", "No shame. EchoClass marks that part as weak, reteaches only that part in simpler words, then asks you again gently until you reach 100% mastery. Only then does the next lesson open."],
               ].map(([q,a])=>(
                 <details className="faq-item" key={q}><summary>{q}</summary><p>{a}</p></details>
               ))}
@@ -540,13 +682,13 @@ export default function Home() {
 
           <section className="wrap">
             <div className="cta-card">
-              <h2>Start with one topic.</h2>
+              <h2>Start with your handout.</h2>
               <p>Listen. Answer. Master. Teacher that fits in your ear.</p>
               <div className="cta-row">
                 <Button className="h-[54px] rounded-full px-8 text-[17px] font-semibold text-black shadow-none" onClick={() => { setAuthNote(""); setView("signup"); }}>Sign up</Button>
                 <Button variant="secondary" className="h-[54px] rounded-full px-8 text-[17px] font-semibold shadow-none" onClick={() => { setAuthNote(""); setView("login"); }}>Log in</Button>
               </div>
-              <p className="cta-note">Demo lesson is open. Create lesson and My lessons open after log in or sign up.</p>
+              <p className="cta-note">Demo course is open. Create course and My courses open after log in or sign up.</p>
             </div>
           </section>
 
@@ -559,8 +701,8 @@ export default function Home() {
                 quiz scores will be published here, good or bad.
               </p>
               <p className="muted">
-                The demo lesson above is real: Photosynthesis, with real browser voices, quiz,
-                and reteach of only the weak part.
+                The demo course above is real: Photosynthesis in 3 lessons, with real browser
+                voices, quizzes, reteach of only the weak part, and a final exam quiz.
               </p>
             </div>
           </section>
@@ -568,23 +710,80 @@ export default function Home() {
       )}
 
       {view === "app" && authed && (
-        <section className="wrap create-shell" aria-label="Create lesson">
+        <section className="wrap create-shell" aria-label="Create course from handout">
           <div className="create-layout">
           <div className="create-main">
           <p className="eyebrow">Your EchoClass</p>
-          <h1 className="auth-title">Create lesson</h1>
-          <p className="lead-small">Type one topic. Hear it in plain words, answer, master the weak parts.</p>
+          <h1 className="auth-title">Add your handout</h1>
+          <p className="lead-small">PDF, PPTX, DOCX, or photo. AI splits it into Lesson 1, Lesson 2, Lesson 3. Pass one lesson, the next opens.</p>
 
           <form className="create-form" id="create" onSubmit={createLesson} noValidate>
-            <label htmlFor="topic">Topic</label>
-            <input id="topic" name="topic" type="text" placeholder="Photosynthesis"
-              value={form.topic} aria-invalid={!!formError} aria-describedby={formError ? "err-topic" : undefined}
-              onChange={(e) => { setForm({ ...form, topic: e.target.value }); if (formError) setFormError(""); }} autoComplete="off" />
-            {formError && <p className="field-error" id="err-topic" role="alert">{formError}</p>}
+            <input ref={fileInputRef} id="handout-file" type="file" className="sr-only"
+              accept="image/*,application/pdf,.pdf,.pptx,.docx,.doc,.ppt,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              onChange={(e) => readHandout(e.target.files?.[0])} />
+            {!handout && !reading && (
+              <>
+                <button type="button" className="upload-area upload-big"
+                  aria-describedby="handout-privacy"
+                  onClick={() => fileInputRef.current?.click()}>
+                  <span className="upload-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5"/><path d="m7 10 5-5 5 5"/><path d="M5 20h14"/></svg>
+                  </span>
+                  <span>
+                    <strong>Add handout</strong>
+                    <small>PDF, PPTX, DOCX, or photo. AI handles the rest.</small>
+                  </span>
+                </button>
+                <p className="muted handout-privacy" id="handout-privacy">Your file stays on your phone. Only the words are sent to make your course.</p>
+              </>
+            )}
+            {reading && (
+              <div className="handout-card" role="status" aria-live="polite">
+                <span className="handout-spinner" aria-hidden="true" />
+                <span className="handout-card-text">
+                  <strong>Analyzing your handout…</strong>
+                  <small>Just a moment. AI is handling everything.</small>
+                </span>
+                <span className="reading-bar handout-progress" aria-hidden="true"><span style={{ width: `${reading.pct}%` }} /></span>
+              </div>
+            )}
+            {handoutError && <p className="field-error" role="alert">{handoutError}</p>}
+            {handout && !reading && (
+              <>
+                <div className="handout-card">
+                  <span className="handout-doc" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+                  </span>
+                  <span className="handout-card-text">
+                    <strong>{handout.name}</strong>
+                    <small><span className="handout-ready-dot" aria-hidden="true" />Ready. AI will split it into lessons.</small>
+                  </span>
+                  <button type="button" className="handout-remove" aria-label="Remove file" onClick={() => setHandout(null)}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+                {handout.kind === "Photo" && (
+                  <p className="muted handout-tiny">If some words were unclear, check the lesson against your photo.</p>
+                )}
+                {(handout.kind === "PDF" || handout.kind === "PPTX") && handout.scannedPages > 0 && (
+                  <p className="muted handout-tiny">Some pages were pictures only. Your course uses the readable pages.</p>
+                )}
+              </>
+            )}
+            {formError && <p className="field-error" role="alert">{formError}</p>}
 
-            <label htmlFor="course">Course <span className="optional">(optional)</span></label>
-            <input id="course" name="course" type="text" placeholder="Biology"
-              value={form.course} onChange={(e) => setForm({ ...form, course: e.target.value })} autoComplete="off" />
+            <details className="topic-details">
+              <summary>No handout? Type course name</summary>
+              <p className="muted handout-tiny">Full course from course name. Topic is optional.</p>
+              <label htmlFor="course">Course name</label>
+              <input id="course" name="course" type="text" placeholder="Course name"
+                value={form.course}
+                onChange={(e) => { setForm({ ...form, course: e.target.value }); if (formError) setFormError(""); }} autoComplete="off" />
+              <label htmlFor="topic">Topic (optional)</label>
+              <input id="topic" name="topic" type="text" placeholder="Topic (optional)"
+                value={form.topic}
+                onChange={(e) => { setForm({ ...form, topic: e.target.value }); if (formError) setFormError(""); }} autoComplete="off" />
+            </details>
 
             <span className="create-label" id="level-label">Level</span>
             <div className="segmented" role="radiogroup" aria-labelledby="level-label">
@@ -595,54 +794,45 @@ export default function Home() {
               ))}
             </div>
             <p className="level-note">
-              {form.level === "Simple" && "Simple: short lesson, everyday words first."}
+              {form.level === "Simple" && "Simple: short lessons, everyday words first."}
               {form.level === "Exam" && "Exam: definition, numbered points, one example."}
               {form.level === "Deep" && "Deep: more detail and the common traps."}
             </p>
 
-            <span className="create-label">Handout <span className="optional">(optional)</span></span>
-            <button type="button" className="upload-area" aria-describedby={uploadNote ? "upload-note" : undefined}
-              onClick={() => setUploadNote("Handout upload is the next step, not ready yet. Type the topic above and EchoClass will make a real lesson now. Nothing is uploaded.")}>
-              <span className="upload-icon" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V5"/><path d="m7 10 5-5 5 5"/><path d="M5 20h14"/></svg>
-              </span>
-              <span><strong>Add handout</strong><small>Photo or PDF · Next step, not ready yet</small></span>
-            </button>
-            {uploadNote && <p className="auth-note" id="upload-note" role="status">{uploadNote}</p>}
-
-            <Button type="submit" isDisabled={creating} className="h-[54px] w-full rounded-full text-[17px] font-semibold text-black shadow-none create-submit">{creating ? "Making your lesson…" : "Create lesson"}</Button>
-            <p className="muted create-note" role="status">{creating ? "Kavi and Jordan are preparing plain words. Breathe, this takes a few seconds." : "Real lesson, made for your topic. AI can make mistakes, check against your handout."}</p>
+            <Button type="submit" isDisabled={creating || !!reading} className="h-[54px] w-full rounded-full text-[17px] font-semibold text-black shadow-none create-submit">{creating ? "Making your course…" : "Create course"}</Button>
+            {creating && <p className="muted create-note" role="status">Kavi and Jordan are splitting your handout into small lessons. Breathe, this takes a few seconds.</p>}
           </form>
           </div>
 
           <aside className="create-side">
-          <section id="lessons" aria-label="My lessons">
-            <h2 className="section-title">My lessons</h2>
+          <section id="lessons" aria-label="My courses">
+            <h2 className="section-title">My courses</h2>
             <div className="lesson-list">
               <article className="lesson-row">
                 <img src="/favicon.svg" alt="" width="52" height="52" />
                 <div className="lesson-meta">
-                  <h3>Photosynthesis: How Plants Make Food</h3>
-                  <p>Biology · Demo lesson{saved.find((s) => s.id === DEMO.id)?.mastery != null ? ` · Mastery ${saved.find((s) => s.id === DEMO.id).mastery}%` : " · Mastery after quiz"}</p>
+                  <h3>{DEMO_COURSE.title}</h3>
+                  <p>Biology · Demo course · {masteredCount(DEMO_COURSE)} of {DEMO_COURSE.lessons.length} lessons done</p>
                 </div>
-                <button className="btn btn-small" onClick={() => openLesson(DEMO)}>Open</button>
+                <button className="btn btn-small" onClick={() => openCourse(DEMO_COURSE)}>Open</button>
               </article>
-              {saved.filter((s) => s.id !== DEMO.id).map((s) => (
-                <article className="lesson-row" key={s.id}>
+              {courses.map((c) => (
+                <article className="lesson-row" key={c.id}>
                   <img src="/favicon.svg" alt="" width="52" height="52" />
                   <div className="lesson-meta">
-                    <h3>{s.topic}</h3>
-                    <p>{s.course} · {s.level}{s.mastery !== null && s.mastery !== undefined ? ` · Mastery ${s.mastery}%` : " · Not finished yet"}</p>
+                    <h3>{c.title}</h3>
+                    <p>{c.course} · {c.level} · {masteredCount(c.courseData)} of {c.courseData.lessons.length} lessons done</p>
                   </div>
-                  <button className="btn btn-small" onClick={() => (s.lesson ? openLesson(s.lesson) : (setForm({ topic: s.topic, course: s.course, level: s.level }), setFormError("This old lesson has no saved content. Tap Create lesson to make it real.")))}>Open</button>
-                  <button className="btn btn-ghost btn-small" onClick={() => deleteSaved(s.id)} aria-label={`Delete lesson ${s.topic}`}>Delete</button>
+                  <button className="btn btn-small" onClick={() => openCourse(c.courseData)}>Open</button>
+                  <button className="btn btn-ghost btn-small" aria-label={`Delete course ${c.title}`}
+                    onClick={() => persistCourses(courses.filter((x) => x.id !== c.id))}>Delete</button>
                 </article>
               ))}
             </div>
             <p className="muted lessons-note">
-              {saved.length === 0
-                ? "No lesson created yet. Lessons you create are saved on this phone only."
-                : "Saved on this phone only. Nothing is uploaded."}
+              {courses.length === 0
+                ? "No course created yet. Add a handout and your course will live here, saved on this phone."
+                : "Courses and progress are saved on this phone. Close the app, come back, resume where you stopped."}
             </p>
           </section>
           </aside>
@@ -650,10 +840,64 @@ export default function Home() {
         </section>
       )}
 
-      {view !== "home" && view !== "login" && view !== "signup" && view !== "app" && (
+      {view === "course" && (() => {
+        const doneCount = masteredCount(activeCourse);
+        const allDone = doneCount === activeCourse.lessons.length;
+        const nextIndex = activeCourse.lessons.findIndex((l) => !lessonMastered(activeCourse, l.id));
+        return (
+          <section className="wrap course-shell" aria-label="Course map">
+            <button className="back-btn" onClick={() => setView(authed ? "app" : "home")}>
+              <Icon d={<path d="m14 6-6 6 6 6" />} size={20} /> Back
+            </button>
+            <p className="eyebrow">{activeCourse.course} · {activeCourse.level}{activeCourse.demo ? " · Demo course" : ""}</p>
+            <h1 className="course-title">{activeCourse.title}</h1>
+            <p className="lead-small">One small lesson at a time. Reach 100% mastery, fixing weak parts gently, and the next lesson opens.</p>
+            <div className="course-progress" role="progressbar" aria-label={`${doneCount} of ${activeCourse.lessons.length} lessons done`}
+              aria-valuemin="0" aria-valuemax={activeCourse.lessons.length} aria-valuenow={doneCount}>
+              <div className="course-progress-fill" style={{ width: (doneCount / activeCourse.lessons.length) * 100 + "%" }} />
+            </div>
+            <p className="muted course-progress-note">{doneCount} of {activeCourse.lessons.length} lessons done{courseProgress(activeCourse).final ? ` · Final exam ${courseProgress(activeCourse).final.mastery}%` : ""}</p>
+            <ol className="course-map">
+              {activeCourse.lessons.map((l, i) => {
+                const done = lessonMastered(activeCourse, l.id) ? courseProgress(activeCourse).completed?.[l.id] : null;
+                const unlocked = lessonUnlocked(activeCourse, i);
+                const status = done ? "Done" : unlocked ? (i === nextIndex && doneCount > 0 ? "Resume" : "Open") : "Locked";
+                return (
+                  <li key={l.id} className={`course-lesson ${done ? "course-done" : ""} ${!unlocked ? "course-locked" : ""}`}>
+                    <span className="course-num" aria-hidden="true">{done ? "✓" : i + 1}</span>
+                    <div className="lesson-meta">
+                      <h2>Lesson {i + 1}: {l.topic}</h2>
+                      <p>{done ? `Mastery ${done.mastery}% · Done` : unlocked ? "Listen, answer, master the weak part." : "Reach 100% mastery in the lesson before this one to open it."}</p>
+                    </div>
+                    <button className="btn btn-small" disabled={!unlocked}
+                      aria-label={unlocked ? `${status} Lesson ${i + 1}: ${l.topic}` : `Lesson ${i + 1} locked`}
+                      onClick={() => openCourseLesson(activeCourse, i)}>
+                      {unlocked ? status : "Locked"}
+                    </button>
+                  </li>
+                );
+              })}
+              <li className={`course-lesson course-final ${allDone ? "" : "course-locked"}`}>
+                <span className="course-num" aria-hidden="true">{courseProgress(activeCourse).final ? "✓" : "★"}</span>
+                <div className="lesson-meta">
+                  <h2>Final exam quiz</h2>
+                  <p>{courseProgress(activeCourse).final
+                    ? `Score ${courseProgress(activeCourse).final.mastery}% · You can try again anytime.`
+                    : allDone ? "Mixed questions from all lessons. Short and sweet." : "Finish all lessons to open the final exam quiz."}</p>
+                </div>
+                <button className="btn btn-small" disabled={!allDone} onClick={startFinalQuiz}>
+                  {allDone ? (courseProgress(activeCourse).final ? "Try again" : "Start") : "Locked"}
+                </button>
+              </li>
+            </ol>
+          </section>
+        );
+      })()}
+
+      {view !== "home" && view !== "login" && view !== "signup" && view !== "app" && view !== "course" && (
         <section className="wrap app-shell">
-          <button className="back-btn" onClick={() => { stopVoice(); setView(authed ? "app" : "home"); }}>
-            <Icon d={<path d="m14 6-6 6 6 6" />} size={20} /> Back
+          <button className="back-btn" onClick={() => { stopVoice(); setView("course"); }}>
+            <Icon d={<path d="m14 6-6 6 6 6" />} size={20} /> Course map
           </button>
           <ol className="stepper" aria-label="Lesson steps">
             {["Listen", "Answer", "Master"].map((s, i) => (
@@ -668,10 +912,10 @@ export default function Home() {
       {view === "player" && (
         <section className="wrap player-grid" aria-label="Lesson player">
           <div className="player-main">
-            <p className="eyebrow">{lesson.course} · {lesson.level}</p>
+            <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
             <p className="player-sub">Kavi and Jordan · Two voices · Plain words</p>
-            <p className="sweet-line">Take your time. Pause anytime. One topic only.</p>
+            <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}
             <div className="artwork artwork-big">
@@ -738,6 +982,20 @@ export default function Home() {
             <ul className="key-points">
               {lesson.keyPoints.map((k) => <li key={k}>{k}</li>)}
             </ul>
+            {lesson.analysis && (
+              <>
+                <h2 className="side-title">PDF analysis</h2>
+                <p className="muted">{lesson.analysis.summary}</p>
+                {lesson.analysis.examPoints?.length > 0 && (
+                  <>
+                    <p className="muted"><strong>Exam points from your PDF</strong></p>
+                    <ul className="key-points">
+                      {lesson.analysis.examPoints.map((k) => <li key={k}>{k}</li>)}
+                    </ul>
+                  </>
+                )}
+              </>
+            )}
           </div>
         </section>
       )}
@@ -815,7 +1073,7 @@ export default function Home() {
             <p className="eyebrow">Almost there</p>
             <h1 className="quiz-q">One weak part only.</h1>
             <p className="lead-small reteach-lead">
-              You already did the hard part. Read this in simpler words, then answer again.
+              You already did the hard part. Read this in simpler words, then answer again. Fix every weak part to reach 100% mastery.
             </p>
 
             <h2 className="reteach-topic">{q.weak}</h2>
@@ -861,7 +1119,7 @@ export default function Home() {
       {view === "mastery" && (
         <section className="wrap quiz-shell mastery-shell" aria-label="Mastery result">
           <p className="eyebrow">Mastery · {lesson.course}</p>
-          <h1 className="quiz-q mastery-title">Sweet. You mastered this lesson.</h1>
+          <h1 className="quiz-q mastery-title">{quizContext === "final" ? "Sweet. Final exam done." : passed ? "Sweet. You passed this lesson." : "Almost there. One more try."}</h1>
           <p className="lead-small mastery-lead">
             {weakIndexes.length === 0
               ? "Clean run. You knew it, and you proved it gently."
@@ -899,16 +1157,27 @@ export default function Home() {
           {weakIndexes.length === 0 && <p className="mastery-clean">No weak parts this time.</p>}
 
           <p className="next-review-line">
-            <strong>Next review: tomorrow.</strong> Answer the same {lesson.quiz.length} questions from memory. Short and sweet.
+            {quizContext === "final"
+              ? <><strong>Course complete.</strong> Review tomorrow from memory, short and sweet.</>
+              : passed
+                ? activeLessonIndex + 1 < activeCourse.lessons.length
+                  ? <><strong>Lesson {activeLessonIndex + 2} is open.</strong> Rest a little, then continue when you are ready.</>
+                  : <><strong>All lessons done.</strong> The final exam quiz is open on your course map.</>
+                : <><strong>Pass rule:</strong> 100% mastery. Fix every weak part gently, then the next lesson opens.</>}
           </p>
 
           <div className="mastery-actions">
-            <button className="btn btn-big" onClick={requireAuth}>Create another lesson</button>
-            <button className="btn btn-ghost btn-big" onClick={() => {
-              if (authed) { setView("app"); setTimeout(() => document.getElementById("lessons")?.scrollIntoView({ behavior: "smooth" }), 50); }
-              else requireAuth();
-              window.scrollTo({ top: 0 });
-            }}>My lessons</button>
+            {quizContext === "lesson" && passed && activeLessonIndex + 1 < activeCourse.lessons.length && (
+              <button className="btn btn-big" onClick={() => openCourseLesson(activeCourse, activeLessonIndex + 1)}>Next lesson</button>
+            )}
+            {quizContext === "lesson" && passed && activeLessonIndex + 1 >= activeCourse.lessons.length && (
+              <button className="btn btn-big" onClick={startFinalQuiz}>Final exam quiz</button>
+            )}
+            {quizContext === "lesson" && !passed && (
+              <button className="btn btn-big" onClick={startQuiz}>Try quiz again</button>
+            )}
+            <button className="btn btn-ghost btn-big" onClick={() => setView("course")}>Course map</button>
+            <button className="btn btn-ghost btn-big" onClick={requireAuth}>Create another course</button>
           </div>
         </section>
       )}
@@ -925,14 +1194,14 @@ export default function Home() {
             <a href="#features" onClick={() => setView("home")}>Features</a>
             <a href="#how" onClick={() => setView("home")}>How it works</a>
             <a href="#faq" onClick={() => setView("home")}>FAQ</a>
-            <button onClick={() => openLesson(DEMO)}>Demo lesson</button>
+            <button onClick={() => openCourse(DEMO_COURSE)}>Demo course</button>
           </nav>
           <nav className="footer-col" aria-label="Account">
             <h2>Account</h2>
             <button onClick={() => { setAuthNote(""); setView("login"); }}>Log in</button>
             <button onClick={() => { setAuthNote(""); setView("signup"); }}>Sign up</button>
-            <button onClick={requireAuth}>Create lesson</button>
-            <button onClick={requireAuth}>My lessons</button>
+            <button onClick={requireAuth}>Create course</button>
+            <button onClick={requireAuth}>My courses</button>
           </nav>
         </div>
         <p className="footer-note">Honest demo: no fake users, no fake numbers. Real browser voices, sound changes by device. AI can make mistakes, check against your handout.</p>

@@ -3,19 +3,26 @@
   "version": "0.4.0",
   "private": true,
   "scripts": {
+    "copy-tesseract": "node scripts/copy-tesseract.mjs",
+    "predev": "npm run copy-tesseract",
     "dev": "next dev",
+    "prebuild": "npm run copy-tesseract",
     "build": "next build",
     "start": "next start"
   },
   "dependencies": {
     "@remixicon/react": "^4.9.0",
     "@tailwindcss/postcss": "^4.3.5",
+    "@tesseract.js-data/eng": "1.0.0",
+    "jszip": "^3.10.1",
     "next": "15.5.9",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.1.0",
     "react-aria-components": "^1.23.0",
     "react-dom": "19.1.0",
     "tailwind-merge": "^3.7.3",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
