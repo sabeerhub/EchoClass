@@ -81,6 +81,11 @@ export default function Home() {
   const [voiceNote, setVoiceNote] = useState("");
   const voiceRef = useRef({ line: 0, speed: 0.95, active: false });
   const [creating, setCreating] = useState(false);
+  const [retryWait, setRetryWait] = useState(0); // seconds until auto-retry
+  const [createAttempt, setCreateAttempt] = useState(0);
+  const createAbortRef = useRef(false);
+  const [storageNote, setStorageNote] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   // quiz
   const [qi, setQi] = useState(0);
@@ -111,11 +116,13 @@ export default function Home() {
   };
   const persistCourses = (list) => {
     setCourses(list);
-    try { localStorage.setItem("echoclass-courses-v1", JSON.stringify(list)); } catch {}
+    try { localStorage.setItem("echoclass-courses-v1", JSON.stringify(list)); setStorageNote(""); }
+    catch { setStorageNote("This phone could not save the course (storage full). It works now, but may not be here after you close the app. Delete an old course to free space."); }
   };
   const persistProgress = (next) => {
     setProgress(next);
-    try { localStorage.setItem("echoclass-course-progress-v1", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("echoclass-course-progress-v1", JSON.stringify(next)); }
+    catch { setStorageNote("This phone could not save your progress (storage full). Delete an old course to free space."); }
   };
   const courseProgress = (course) => progress[course?.id] || { completed: {}, final: null };
   // 100% mastery only: a lesson counts as done, and unlocks the next
@@ -209,12 +216,14 @@ export default function Home() {
   const seekLine = (index) => {
     const next = Math.max(0, Math.min(lesson.transcript.length - 1, index));
     setCurrentLine(next); setEnded(false);
-    if (voiceState === "playing" || voiceState === "paused") playVoice(next);
+    if (voiceState === "playing") playVoice(next);
+    else if (voiceState === "paused") stopVoice(); // paused seek must not auto-play or resume the old line
   };
 
   const changeSpeed = (sp) => {
     setSpeed(sp); voiceRef.current.speed = sp;
-    if (voiceState === "playing" || voiceState === "paused") playVoice(currentLine);
+    if (voiceState === "playing") playVoice(currentLine);
+    else if (voiceState === "paused") stopVoice();
   };
 
   // Stop voice when leaving the player or unmounting.
@@ -293,6 +302,7 @@ export default function Home() {
           const pageText = content.items.map((item) => item.str).join(" ").trim();
           if (pageText.length < 20) scannedPages += 1;
           pages.push(`[Page ${p}]\n${pageText}`);
+          if (pages.join("").length > 32000) break; // course maker reads 30k chars; do not grind a 300-page PDF on a phone
         }
         text = pages.join("\n\n");
       } else if (isPptx || isDocx) {
@@ -304,7 +314,11 @@ export default function Home() {
           return [...doc.getElementsByTagName("a:t"), ...doc.getElementsByTagName("w:t")]
             .map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
         };
+        const totalUncompressedAll = Object.values(zip.files).reduce((a, f) => a + (f._data?.uncompressedSize || 0), 0);
+        if (totalUncompressedAll > 50 * 1024 * 1024) throw new Error("zip too large inside");
         if (isPptx) {
+          const totalUncompressed = Object.values(zip.files).reduce((a, f) => a + (f._data?.uncompressedSize || 0), 0);
+          if (totalUncompressed > 50 * 1024 * 1024) throw new Error("zip too large inside");
           const slideNames = Object.keys(zip.files)
             .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
             .sort((a, b) => Number(a.match(/slide(\d+)/)[1]) - Number(b.match(/slide(\d+)/)[1]));
@@ -314,7 +328,9 @@ export default function Home() {
           for (let i = 0; i < slideNames.length; i++) {
             setReading({ label: "Analyzing your handout…", pct: Math.round(((i + 1) / slideNames.length) * 100) });
             const slideXml = await zip.file(slideNames[i]).async("string");
-            let part = "[Slide " + (i + 1) + "]\n" + xmlText(slideXml);
+            const slideText = xmlText(slideXml);
+            if (slideText.length < 20) scannedPages += 1;
+            let part = "[Slide " + (i + 1) + "]\n" + slideText;
             const noteName = "ppt/notesSlides/notesSlide" + (i + 1) + ".xml";
             if (zip.file(noteName)) {
               const notes = xmlText(await zip.file(noteName).async("string"));
@@ -384,37 +400,60 @@ export default function Home() {
     const sourceText = handout?.text?.trim() || "";
     if (!sourceText && !form.course.trim()) { setFormError("Add your handout first: PDF, PPTX, DOCX, or photo. No handout? Type your course name below. Topic is optional."); return; }
     if (sourceText && sourceText.length < 40) { setFormError("That handout text is too short. Add more text, or type your course name below."); return; }
-    setFormError(""); setCreating(true);
+    setFormError(""); setCreating(true); createAbortRef.current = false;
+    const payload = JSON.stringify({
+      mode: "course",
+      topic: form.topic.trim(),
+      course: form.course.trim(),
+      level: form.level,
+      ...(sourceText ? { sourceText: sourceText.slice(0, 30000), sourceKind: handout.kind, sourceName: handout.name, sourcePages: handout.pages || 0 } : {}),
+    });
+    // Free-limit road: never make the student tap again. On 429 the app
+    // counts down in the open and retries by itself; finished batches are
+    // cached on the server, so a retry resumes instead of starting over.
+    const MAX_ATTEMPTS = 6;
     try {
-      const res = await fetch("/api/lesson", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "course",
-          topic: form.topic.trim(),
-          course: form.course.trim(),
-          level: form.level,
-          ...(sourceText ? { sourceText: sourceText.slice(0, 30000), sourceKind: handout.kind, sourceName: handout.name, sourcePages: handout.pages || 0 } : {}),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.course) {
-        setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
-        return;
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        if (createAbortRef.current) return;
+        setCreateAttempt(attempt);
+        let res, data;
+        try {
+          res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload });
+          data = await res.json().catch(() => ({}));
+        } catch {
+          if (attempt >= 3) { setFormError("No connection to the course maker. Check your data, then tap Create course again."); return; }
+          data = { retryAfter: 5 }; res = { ok: false, status: 429 };
+        }
+        if (res.ok && data.course) {
+          const stamp = Date.now();
+          const courseData = {
+            ...data.course,
+            id: "course-" + stamp,
+            demo: false,
+            lessons: data.course.lessons.map((l, i) => ({ ...l, id: "course-" + stamp + "-lesson-" + (i + 1) })),
+          };
+          const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
+          persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
+          openCourse(courseData);
+          return;
+        }
+        const rateLimited = res.status === 429;
+        if (!rateLimited || attempt === MAX_ATTEMPTS) {
+          setFormError(rateLimited
+            ? "Course maker rested and tried again by itself, but the free limit is still full. Your handout is safe here. Tap Create course in a few minutes and it will resume."
+            : data.error || "Course maker could not finish. Breathe, then tap Create course again.");
+          return;
+        }
+        const wait = Math.min(90, Math.max(5, Number(data.retryAfter) || 20));
+        for (let left = wait; left > 0; left--) {
+          if (createAbortRef.current) return;
+          setRetryWait(left);
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        setRetryWait(0);
       }
-      const courseData = {
-        ...data.course,
-        id: "course-" + Date.now(),
-        demo: false,
-        lessons: data.course.lessons.map((l, i) => ({ ...l, id: "course-" + Date.now() + "-lesson-" + (i + 1) })),
-      };
-      const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
-      persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
-      openCourse(courseData);
-    } catch {
-      setFormError("No connection to the course maker. Check your data, then tap Create course again.");
     } finally {
-      setCreating(false);
+      setCreating(false); setRetryWait(0); setCreateAttempt(0);
     }
   };
 
@@ -567,7 +606,8 @@ export default function Home() {
         </>)}
       </header>
 
-      <div id="main">
+      <div id="main" tabIndex={-1}>
+      {storageNote && <p className="auth-note wrap" role="alert">{storageNote}</p>}
 
       {(view === "login" || view === "signup") && (
         <section className="wrap auth-shell" aria-label={view === "login" ? "Log in" : "Sign up"}>
@@ -589,7 +629,11 @@ export default function Home() {
               if (!password) errs.password = "Password is required.";
               else if (password.length < 6) errs.password = "Password must be at least 6 characters.";
               setAuthErrors(errs);
-              if (Object.keys(errs).length) return;
+              if (Object.keys(errs).length) {
+                const firstBad = errs.name ? "auth-name" : errs.email ? "auth-email" : "auth-password";
+                setTimeout(() => document.getElementById(firstBad)?.focus(), 0);
+                return;
+              }
               startSession(name || (user?.email === email ? user.name : ""), email);
               setNavOpen(false); setAuthNote(""); setForgotNote(""); setView("app"); window.scrollTo({ top: 0 });
             }}>
@@ -639,7 +683,7 @@ export default function Home() {
                   <h2>Photosynthesis: How Plants Make Food</h2>
                   <p>Biology · Demo course · 3 lessons · Final exam quiz</p>
                 </div>
-                <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
+                <button className="play-btn play-small" aria-label="Open demo course from lesson card" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
               </article>
               <div className="product-preview" aria-label="EchoClass lesson preview">
                 <div className="preview-head"><span>Biology · Photosynthesis course</span><span>Demo course · No account needed</span></div>
@@ -649,7 +693,7 @@ export default function Home() {
                     <h2>Lesson 1: What Photosynthesis Is</h2>
                     <p>Pass the quiz, Lesson 2 opens. Maya teaches, Kavi asks, plain words.</p>
                   </div>
-                  <button className="play-btn play-small" aria-label="Open demo course" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
+                  <button className="play-btn play-small" aria-label="Open demo course from preview" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
                 </div>
                 <div className="preview-progress" aria-hidden="true"><span /></div>
                 <ol className="preview-chapters">
@@ -750,7 +794,7 @@ export default function Home() {
           <p className="lead-small">PDF, PPTX, DOCX, or photo. AI splits it into Lesson 1, Lesson 2, Lesson 3. Pass one lesson, the next opens.</p>
 
           <form className="create-form" id="create" onSubmit={createLesson} noValidate>
-            <input ref={fileInputRef} id="handout-file" type="file" className="sr-only"
+            <input ref={fileInputRef} id="handout-file" type="file" className="sr-only" aria-label="Add handout file: PDF, PPTX, DOCX, photo, or text"
               accept="image/*,application/pdf,.pdf,.pptx,.docx,.doc,.ppt,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               onChange={(e) => readHandout(e.target.files?.[0])} />
             {!handout && !reading && (
@@ -818,9 +862,9 @@ export default function Home() {
             </details>
 
             <span className="create-label" id="level-label">Level</span>
-            <div className="segmented" role="radiogroup" aria-labelledby="level-label">
+            <div className="segmented" role="group" aria-labelledby="level-label">
               {["Simple", "Exam", "Deep"].map((l) => (
-                <button key={l} type="button" role="radio" aria-checked={form.level === l}
+                <button key={l} type="button" aria-pressed={form.level === l}
                   className={form.level === l ? "segmented-on" : ""}
                   onClick={() => setForm({ ...form, level: l })}>{l}</button>
               ))}
@@ -832,7 +876,18 @@ export default function Home() {
             </p>
 
             <Button type="submit" isDisabled={creating || !!reading} className="h-[54px] w-full rounded-full text-[17px] font-semibold text-black shadow-none create-submit">{creating ? "Making your course…" : "Create course"}</Button>
-            {creating && <p className="muted create-note" role="status">Maya is splitting your handout into small lessons she will teach, with Kavi asking questions. Breathe, this takes a few seconds.</p>}
+            {creating && (
+              <>
+                <p className="muted create-note" role="status" aria-live="polite">
+                  {retryWait > 0
+                    ? `Course maker is resting (free limit). Trying again by itself in ${retryWait} seconds. Keep this page open, no need to tap.`
+                    : createAttempt > 1
+                      ? "Trying again now. Finished lessons are saved, so it resumes where it stopped."
+                      : "Maya is making your lessons in small batches. A full course can take a minute. Breathe, keep this page open."}
+                </p>
+                <button type="button" className="btn btn-ghost btn-small create-stop" onClick={() => { createAbortRef.current = true; setCreating(false); setRetryWait(0); }}>Stop</button>
+              </>
+            )}
           </form>
           </div>
 
@@ -848,8 +903,13 @@ export default function Home() {
                     <p>{c.course} · {c.level} · {masteredCount(c.courseData)} of {c.courseData.lessons.length} lessons done</p>
                   </div>
                   <button className="btn btn-small" onClick={() => openCourse(c.courseData)}>Open</button>
-                  <button className="btn btn-ghost btn-small" aria-label={`Delete course ${c.title}`}
-                    onClick={() => persistCourses(courses.filter((x) => x.id !== c.id))}>Delete</button>
+                  <button className="btn btn-ghost btn-small" aria-label={confirmDeleteId === c.id ? `Confirm delete course ${c.title}` : `Delete course ${c.title}`}
+                    onClick={() => {
+                      if (confirmDeleteId !== c.id) { setConfirmDeleteId(c.id); return; }
+                      setConfirmDeleteId(null);
+                      persistCourses(courses.filter((x) => x.id !== c.id));
+                      const nextProgress = { ...progress }; delete nextProgress[c.id]; persistProgress(nextProgress);
+                    }}>{confirmDeleteId === c.id ? "Tap again to delete" : "Delete"}</button>
                 </article>
               ))}
             </div>
@@ -983,7 +1043,7 @@ export default function Home() {
             <h2 className="side-title">Chapters</h2>
             <ol className="chapter-list">
               {lesson.chapters.map((c, i) => (
-                <li key={c.line}>
+                <li key={i}>
                   <button className={`chapter ${i === activeChapter ? "chapter-on" : ""}`} onClick={() => seekLine(c.line)} aria-current={i === activeChapter ? "true" : undefined}>
                     <span className="chapter-time">Line {c.line + 1}</span>
                     <span>{c.title}</span>
@@ -1004,7 +1064,7 @@ export default function Home() {
 
             <h2 className="side-title">Key points</h2>
             <ul className="key-points">
-              {lesson.keyPoints.map((k) => <li key={k}>{k}</li>)}
+              {lesson.keyPoints.map((k, i) => <li key={i}>{k}</li>)}
             </ul>
             {lesson.analysis && (
               <>
@@ -1014,7 +1074,7 @@ export default function Home() {
                   <>
                     <p className="muted"><strong>Exam points from your PDF</strong></p>
                     <ul className="key-points">
-                      {lesson.analysis.examPoints.map((k) => <li key={k}>{k}</li>)}
+                      {lesson.analysis.examPoints.map((k, i) => <li key={i}>{k}</li>)}
                     </ul>
                   </>
                 )}
@@ -1041,8 +1101,8 @@ export default function Home() {
               if (checked && i === question.answer) cls += " option-right";
               if (checked && picked === i && i !== question.answer) cls += " option-wrong";
               return (
-                <button key={o} className={cls} aria-pressed={picked === i} disabled={checked} onClick={() => setPicked(i)}>
-                  <span className="option-letter" aria-hidden="true">{"ABC"[i]}</span>
+                <button key={i} className={cls} aria-pressed={picked === i} disabled={checked} onClick={() => setPicked(i)}>
+                  <span className="option-letter" aria-hidden="true">{"ABCD"[i]}</span>
                   <span>{o}</span>
                   {checked && i === question.answer && <Icon d={<path d="m5 13 4 4L19 7" />} size={24} />}
                 </button>
@@ -1071,7 +1131,7 @@ export default function Home() {
 
           {checked && (
             <div className={`feedback ${isCorrect ? "feedback-right" : "feedback-wrong"}`} role="status">
-              <h2>{isCorrect ? ["Yes. That one is yours.", "Beautiful. Keep going.", "Correct. You are getting it.", "Yes. Small win, real win.", "Correct. Almost there."][qi] : "Not yet. We will fix this together."}</h2>
+              <h2>{isCorrect ? ["Yes. That one is yours.", "Beautiful. Keep going.", "Correct. You are getting it.", "Yes. Small win, real win.", "Correct. Almost there."][qi % 5] : "Not yet. We will fix this together."}</h2>
               {!isCorrect && confidence === "Sure" && <p>You felt sure, and that is okay. Read this slowly. We will reteach this part gently.</p>}
               {!isCorrect && confidence !== "Sure" && <p>No shame. This is exactly what reteach is for.</p>}
               {isCorrect && confidence === "Guessing" && <p>You guessed, and it landed. Read the reason so it becomes real knowledge.</p>}
@@ -1111,9 +1171,9 @@ export default function Home() {
                 if (fixed && i === q.answer) cls += " option-right";
                 if (attempted && !fixed && pick === i && i !== q.answer) cls += " option-wrong";
                 return (
-                  <button key={o} className={cls} aria-pressed={pick === i} disabled={fixed}
+                  <button key={i} className={cls} aria-pressed={pick === i} disabled={fixed}
                     onClick={() => setReteachPicks({ ...reteachPicks, [idx]: i })}>
-                    <span className="option-letter" aria-hidden="true">{"ABC"[i]}</span>
+                    <span className="option-letter" aria-hidden="true">{"ABCD"[i]}</span>
                     <span>{o}</span>
                     {fixed && i === q.answer && <Icon d={<path d="m5 13 4 4L19 7" />} size={24} />}
                   </button>
@@ -1199,6 +1259,9 @@ export default function Home() {
             )}
             {quizContext === "lesson" && !passed && (
               <button className="btn btn-big" onClick={startQuiz}>Try quiz again</button>
+            )}
+            {quizContext === "final" && (
+              <button className="btn btn-big" onClick={startFinalQuiz}>Try final exam again</button>
             )}
             <button className="btn btn-ghost btn-big" onClick={() => setView("course")}>Course map</button>
             <button className="btn btn-ghost btn-big" onClick={requireAuth}>Create another course</button>
