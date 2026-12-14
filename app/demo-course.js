@@ -1,6 +1,6 @@
 // Demo course: prewritten so the full course flow works with no API key.
-// Maya is the warm teacher: story hook, mind picture, Nigerian example,
-// pause-and-think, exam trick, recap challenge. Kavi asks student questions.
+// Teacher is the warm teacher: story hook, mind picture, Nigerian example,
+// pause-and-think, exam trick, recap challenge. Student asks student questions.
 // No textbook reading. Short spoken lines, real energy.
 // A handout becomes Lesson 1, Lesson 2, Lesson 3. Pass one, unlock the next.
 const q = (question, options, answer, weak, explain, reteach) => ({ q: question, options, answer, weak, explain, reteach });
@@ -24,14 +24,14 @@ export const DEMO_COURSE = {
         { line: 6, title: "Exam trick" },
       ],
       transcript: [
-        { who: "Maya", text: "For example, a mango tree never goes to the market. Yet it feeds itself every day. How does it eat?" },
-        { who: "Kavi", text: "Does it eat the soil under it?" },
-        { who: "Maya", text: "Picture the leaf as a small kitchen. That is the secret. Photosynthesis is the cooking: green plants make food inside the leaf." },
-        { who: "Maya", text: "Three things enter the kitchen. Sunlight is the fire. Water comes up from the roots. Carbon dioxide slips in from the air." },
-        { who: "Kavi", text: "Pause. Think first: who catches the sunlight, the roots or the green colour?" },
-        { who: "Maya", text: "The green colour! Chlorophyll catches the sunlight, like the cook standing over the fire. No chlorophyll, no cooking." },
-        { who: "Maya", text: "Common mistake: plants eat soil. Wrong. Soil gives water and minerals only. Exam line: photosynthesis is how green plants make food in the leaf from sunlight, water, and carbon dioxide." },
-        { who: "Maya", text: "Recap challenge: say the kitchen line in your own words, then take the quiz. You have got this!" },
+        { who: "Teacher", text: "For example, a mango tree never goes to the market. Yet it feeds itself every day. How does it eat?" },
+        { who: "Student", text: "Does it eat the soil under it?" },
+        { who: "Teacher", text: "Picture the leaf as a small kitchen. That is the secret. Photosynthesis is the cooking: green plants make food inside the leaf." },
+        { who: "Teacher", text: "Three things enter the kitchen. Sunlight is the fire. Water comes up from the roots. Carbon dioxide slips in from the air." },
+        { who: "Student", text: "Pause. Think first: who catches the sunlight, the roots or the green colour?" },
+        { who: "Teacher", text: "The green colour! Chlorophyll catches the sunlight, like the cook standing over the fire. No chlorophyll, no cooking." },
+        { who: "Teacher", text: "Common mistake: plants eat soil. Wrong. Soil gives water and minerals only. Exam line: photosynthesis is how green plants make food in the leaf from sunlight, water, and carbon dioxide." },
+        { who: "Teacher", text: "Recap challenge: say the kitchen line in your own words, then take the quiz. You have got this!" },
       ],
       keyPoints: [
         "Photosynthesis: green plants make food from sunlight, water, and carbon dioxide.",
@@ -59,14 +59,14 @@ export const DEMO_COURSE = {
         { line: 6, title: "Exam trick" },
       ],
       transcript: [
-        { who: "Maya", text: "For example, your hostel kitchen cooks rice. The smell escapes to the corridor. The leaf kitchen also makes two things. Guess them?" },
-        { who: "Kavi", text: "One is food for the plant. Is the other one oxygen?" },
-        { who: "Maya", text: "Imagine the pot. Inside it: glucose, the plant food, a kind of sugar. Extra glucose is saved as starch, like leftover rice kept for later." },
-        { who: "Maya", text: "And the escaping smell? That is oxygen, released into the air. Every breath you take, a leaf somewhere helped you." },
-        { who: "Kavi", text: "Pause. Think first: is oxygen the plant food, or is glucose?" },
-        { who: "Maya", text: "Glucose is the food. Oxygen just leaves. The plant is generous like that, it cooks for itself and shares the air with us!" },
-        { who: "Maya", text: "Common mistake: swapping the gases. Wrong. Exam line: photosynthesis makes glucose for the plant and releases oxygen into the air." },
-        { who: "Maya", text: "Recap challenge: needs in, products out. Say both products out loud, then quiz time!" },
+        { who: "Teacher", text: "For example, your hostel kitchen cooks rice. The smell escapes to the corridor. The leaf kitchen also makes two things. Guess them?" },
+        { who: "Student", text: "One is food for the plant. Is the other one oxygen?" },
+        { who: "Teacher", text: "Imagine the pot. Inside it: glucose, the plant food, a kind of sugar. Extra glucose is saved as starch, like leftover rice kept for later." },
+        { who: "Teacher", text: "And the escaping smell? That is oxygen, released into the air. Every breath you take, a leaf somewhere helped you." },
+        { who: "Student", text: "Pause. Think first: is oxygen the plant food, or is glucose?" },
+        { who: "Teacher", text: "Glucose is the food. Oxygen just leaves. The plant is generous like that, it cooks for itself and shares the air with us!" },
+        { who: "Teacher", text: "Common mistake: swapping the gases. Wrong. Exam line: photosynthesis makes glucose for the plant and releases oxygen into the air." },
+        { who: "Teacher", text: "Recap challenge: needs in, products out. Say both products out loud, then quiz time!" },
       ],
       keyPoints: [
         "Makes glucose: plant food, a sugar used for growth.",
@@ -94,14 +94,14 @@ export const DEMO_COURSE = {
         { line: 6, title: "Exam answer shape" },
       ],
       transcript: [
-        { who: "Maya", text: "For example, your lunch today: rice, beans, even chicken. Where did all that energy start?" },
-        { who: "Kavi", text: "From a leaf? Even the chicken?" },
-        { who: "Maya", text: "Picture one long chain: the leaf catches sunlight, plants grow, animals eat plants, we eat both, and our oxygen comes from leaves too." },
-        { who: "Maya", text: "So photosynthesis feeds almost all life. No leaf kitchen, no food chain. Simple, and examiners know students forget to say it." },
-        { who: "Kavi", text: "Pause. Think first: which trap steals the most marks?" },
-        { who: "Maya", text: "The soil trap, every time. Then oxygen as food. Then chlorophyll drinking water. Roots drink, chlorophyll catches, leaf releases." },
-        { who: "Maya", text: "Exam line: photosynthesis matters because it feeds almost all life and gives us oxygen. Write definition, needs, products, then why it matters." },
-        { who: "Maya", text: "Recap challenge: say the four steps in order, then face the quiz. Final exam opens when you pass!" },
+        { who: "Teacher", text: "For example, your lunch today: rice, beans, even chicken. Where did all that energy start?" },
+        { who: "Student", text: "From a leaf? Even the chicken?" },
+        { who: "Teacher", text: "Picture one long chain: the leaf catches sunlight, plants grow, animals eat plants, we eat both, and our oxygen comes from leaves too." },
+        { who: "Teacher", text: "So photosynthesis feeds almost all life. No leaf kitchen, no food chain. Simple, and examiners know students forget to say it." },
+        { who: "Student", text: "Pause. Think first: which trap steals the most marks?" },
+        { who: "Teacher", text: "The soil trap, every time. Then oxygen as food. Then chlorophyll drinking water. Roots drink, chlorophyll catches, leaf releases." },
+        { who: "Teacher", text: "Exam line: photosynthesis matters because it feeds almost all life and gives us oxygen. Write definition, needs, products, then why it matters." },
+        { who: "Teacher", text: "Recap challenge: say the four steps in order, then face the quiz. Final exam opens when you pass!" },
       ],
       keyPoints: [
         "Food chain starts with plants. Our oxygen comes from photosynthesis.",

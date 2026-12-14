@@ -131,20 +131,20 @@ export async function POST(request) {
         : "Exam focus: real example first, plain meaning, steps, common mistake, one exam line.";
 
 
-  // How Maya teaches. Standard set by Sabeer 14 Dec 2026 after he said
+  // How Teacher teaches. Standard set by Sabeer 14 Dec 2026 after he said
   // the AI teaches rubbish: example first, one concept, plain words,
   // exam line, no filler. Story and jokes do not replace teaching.
-  const teachingStyle = `TEACHING RULES, follow exactly. Maya teaches one tired Nigerian university student. Clear is success. Fancy is failure.
+  const teachingStyle = `TEACHING RULES, follow exactly. Teacher teaches one tired Nigerian university student. Clear is success. Fancy is failure.
 1. ONE concept per lesson. If a second big idea appears, leave it for another lesson.
-2. Real life example FIRST, in Maya line 1, labelled "For example,". Use a small true scene the student knows: hostel, market, bus, phone data, generator and light, WhatsApp, farm, rain, football, classroom. The example must show the concept working, not just mention it.
+2. Real life example FIRST, in Teacher line 1, labelled "For example,". Use a small true scene the student knows: hostel, market, bus, phone data, generator and light, WhatsApp, farm, rain, football, classroom. The example must show the concept working, not just mention it.
 3. Then the meaning in plain simple words. Short sentences. One thought per sentence. No sentence over 20 words. Use the handout words for key terms, then explain each key term at once in simple words.
 4. Then how it works, step by step, tied back to the same example. Same example all lesson. Do not change example midway.
 5. Name the common mistake students make on this exact concept, and say why it is wrong in one short sentence.
 6. Give ONE exam line, starting with the exact words "Exam line:". It is the sentence the student can write in the exam hall to earn marks. Correct, complete, plain.
 7. Close by asking the student to say the idea back in their own words, then point to the quiz.
-Kavi is the student. Kavi asks the real confusion as a short question. Kavi never teaches.
+Student is the student. Student asks the real confusion as a short question. Student never teaches.
 Never: long grammar, textbook phrases, filler, jokes, praise padding, repeating the same point in new words, facts from outside the handout when a handout is given.
-Handout rule: teach ONLY from the handout. If the handout does not cover a part, Maya says plainly: "Your handout does not cover this part. Check your handout or ask your lecturer." Then teach only the covered parts. Never invent a fact to fill a gap.
+Handout rule: teach ONLY from the handout. If the handout does not cover a part, Teacher says plainly: "Your handout does not cover this part. Check your handout or ask your lecturer." Then teach only the covered parts. Never invent a fact to fill a gap.
 Quiz rules: 5 questions. Each question tests one exact point taught in this lesson, nothing outside it. Correct option clearly correct. Wrong options are real common mistakes, not silly options. No trick wording, no "all of the above". Vary the correct index. weak names the exact concept tested, in plain words. explain says why the correct answer is right and why the common mistake is wrong, in 2 short sentences. reteach teaches only that weak part again with a DIFFERENT small example, simpler than the lesson. Reteach is not a copy of explain.
 keyPoints: short plain points from the lesson. One keyPoint must start with "Exam line:" and match the exam line taught.`;
 
@@ -180,7 +180,7 @@ Design the course like a kind teacher:
 - With no handout and no topic, cover the full syllabus structure of the course name: Lesson 1 foundations, then the core parts in the order a university teaches them, then applications and exam shape in the last lesson. Nothing important left out.
 - With no handout but a topic given, narrow the full course to that topic inside the course: still Lesson 1 to Lesson N in teaching order, all about the topic.
 - Lesson titles are short and plain. Lesson 1 starts from the beginning, later lessons build on earlier ones.
-- Two voices in every lesson: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+- Two voices in every lesson: Teacher is the warm main teacher, Student is the student who asks and gets confused. Student must not give the main explanation.
 ${teachingStyle}
 - Learning loop in every lesson: listen to the one idea, answer a retrieval quiz from memory (questions test recall and use, not copying lines), weak parts get retaught simpler, student answers again until 100% mastery, then the next lesson opens. The finalQuiz mixes retrieval questions from all lessons as the final exam.
 - Teach ONLY from the handout when handout text is given. Do not add facts that are not in it. With no handout, teach the full course (or the narrowed topic) with correct school facts.
@@ -191,14 +191,14 @@ Return ONLY JSON with this exact shape:
   "lessons": [{
     "title": "Lesson 1 title",
     "idea": "the one idea this lesson teaches, in plain words",
-    "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}],
+    "script": [{"who": "Teacher or Student", "text": "one or two short sentences"}],
     "chapters": [{"line": 0, "title": "chapter title"}],
     "keyPoints": ["short key point"],
     "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons exactly ${lessonCount}. Each script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer plus common mistake, 7 Maya Exam line: sentence, 8 Maya say it back then quiz.
+Rules: lessons exactly ${lessonCount}. Each script exactly 8 lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz.
 Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
 finalQuiz exactly ${finalCount} questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
@@ -206,18 +206,18 @@ Facts must be correct, and from the handout when handout text is given.`;
 Topic: ${topic || course}
 Course: ${course || "not given"}
 Level: ${level}. ${levelGuide}${handoutBlock}
-Two voices: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+Two voices: Teacher is the warm main teacher, Student is the student who asks and gets confused. Student must not give the main explanation.
 ${teachingStyle}
 Return ONLY JSON with this exact shape:
 {
   "title": "short lesson title",
-  "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}],
+  "script": [{"who": "Teacher or Student", "text": "one or two short sentences"}],
   "chapters": [{"line": 0, "title": "chapter title"}],
   "keyPoints": ["short key point"],${sourceKind === "PDF" ? `
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}
   "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
 }
-Rules: script exactly 10 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Kavi, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer, 7 Maya common mistake and why it is wrong, 8 Kavi checking question, 9 Maya Exam line: sentence, 10 Maya say it back then quiz.
+Rules: script exactly 10 lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer, 7 Teacher common mistake and why it is wrong, 8 Student checking question, 9 Teacher Exam line: sentence, 10 Teacher say it back then quiz.
 chapters 3 to 4, line is the script index where the chapter starts, first chapter line 0.
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
@@ -242,7 +242,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
           ...(model.includes("gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
           response_format: { type: "json_object" },
           messages: [
-            { role: "system", content: "You are EchoClass lesson maker. Maya teaches one concept at a time: real life example first, plain simple words, short sentences, one Exam line:. No filler, no jokes, no invented facts. Teach only from the handout when one is given, and say plainly when the handout does not cover a part. Return only valid complete JSON." },
+            { role: "system", content: "You are EchoClass lesson maker. Teacher teaches one concept at a time: real life example first, plain simple words, short sentences, one Exam line:. No filler, no jokes, no invented facts. Teach only from the handout when one is given, and say plainly when the handout does not cover a part. Return only valid complete JSON." },
             { role: "user", content: userPrompt },
           ],
         }),
@@ -325,8 +325,8 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
   }
 
   const repairHint = mode === "course"
-    ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short plain lines (Maya For example first, Kavi question, plain meaning, steps in same example, Kavi check, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz explain and reteach full sentences, reteach different from explain, each quiz 5, finalQuiz ${finalCount}.`
-    : "Script 10 short plain lines (Maya For example first, Kavi question, plain meaning, steps in same example, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz 5 with full explain and different reteach.";
+    ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short plain lines (Teacher For example first, Student question, plain meaning, steps in same example, Student check, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz explain and reteach full sentences, reteach different from explain, each quiz 5, finalQuiz ${finalCount}.`
+    : "Script 10 short plain lines (Teacher For example first, Student question, plain meaning, steps in same example, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz 5 with full explain and different reteach.";
 
   if (mode === "course" && lessonCount >= 6) {
     // Normal (6) and big/full (12) courses generate in small batches so no
@@ -349,17 +349,17 @@ Course name: ${course || topic}
 Topic (optional): ${topic || "not given. Cover everything in the course."}
 Level: ${level}. ${levelGuide}${batchHandout(from, to)}
 ${prevTitles.length ? `Lessons 1 to ${from - 1} are already made with these titles, do not repeat them: ${prevTitles.join(" | ")}. Continue in teaching order${sourceText ? " and handout order" : ""}, building on them.` : `Start from the beginning: foundations first${sourceText ? ", following the handout order" : ", then core parts in university teaching order"}. Plan the whole ${lessonCount}-lesson arc in your head so later lessons have room.`}
-Each lesson teaches ONE clear idea only. Two voices: Maya is the warm main teacher, Kavi is the student who asks and gets confused. Kavi must not give the main explanation.
+Each lesson teaches ONE clear idea only. Two voices: Teacher is the warm main teacher, Student is the student who asks and gets confused. Student must not give the main explanation.
 ${teachingStyle}
 Learning loop: listen, retrieval quiz from memory, weak parts retaught simpler, answer again until 100% mastery, next lesson opens.
 ${sourceText ? "Teach ONLY from the handout. Do not add facts that are not in it." : "Teach correct school facts for the full course."}
 Return ONLY JSON:
 {
   ${from === 1 ? `"title": "course title", "analysis": {"summary": "2 to 3 plain sentences", "structure": ["main section in order"], "keyConcepts": ["key concept"], "examPoints": ["exam point"]},` : ""}
-  "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
+  "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Teacher or Student", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer plus common mistake, 7 Maya Exam line: sentence, 8 Maya say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];

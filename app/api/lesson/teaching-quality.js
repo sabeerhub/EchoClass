@@ -66,16 +66,16 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
   const transcript = [];
   for (const line of raw.script.slice(0, 12)) {
-    const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
+    const who = (line?.who === "Teacher") ? "Teacher" : line?.who === "Student" ? "Student" : null;
     const text = clean(line?.text, 300);
     if (!who || text.length < 5) return null;
     transcript.push({ who, text });
   }
-  // Maya teaches. Kavi only asks the student question.
-  const mayaLines = transcript.filter((line) => line.who === "Maya").length;
-  if (transcript[0]?.who !== "Maya" || transcript[transcript.length - 1]?.who !== "Maya" || mayaLines <= transcript.length / 2) return null;
-  const kavi = transcript.filter((line) => line.who === "Kavi");
-  if (!kavi.length || kavi.some((line) => !line.text.includes("?"))) return null;
+  // Teacher teaches. Student only asks the student question.
+  const teacherLines = transcript.filter((line) => line.who === "Teacher").length;
+  if (transcript[0]?.who !== "Teacher" || transcript[transcript.length - 1]?.who !== "Teacher" || teacherLines <= transcript.length / 2) return null;
+  const student = transcript.filter((line) => line.who === "Student");
+  if (!student.length || student.some((line) => !line.text.includes("?"))) return null;
 
   const allText = transcript.map((line) => line.text).join(" ");
   const lower = allText.toLowerCase();
@@ -97,10 +97,10 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
     if (sentences.length > 4) return null;
     if (sentences.some((s) => words(s).length > 24)) return null;
   }
-  // Real life example first: it must appear in Maya's first two lines,
+  // Real life example first: it must appear in Teacher's first two lines,
   // before the definition work, and be labelled so the student sees it.
-  const mayaFirstTwo = transcript.filter((line) => line.who === "Maya").slice(0, 2).map((line) => line.text).join(" ");
-  if (!/(for example|example:|imagine|picture|think of|when you|in real life)/i.test(mayaFirstTwo)) return null;
+  const teacherFirstTwo = transcript.filter((line) => line.who === "Teacher").slice(0, 2).map((line) => line.text).join(" ");
+  if (!/(for example|example:|imagine|picture|think of|when you|in real life)/i.test(teacherFirstTwo)) return null;
   // Name the common mistake or exam trap. Students lose marks there.
   if (!/(common mistake|exam trap|trap that|trap steals|mistake:)/i.test(allText)) return null;
   // One clear exam line the student can write in the exam hall.

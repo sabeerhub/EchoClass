@@ -6,7 +6,7 @@ import { DEMO, DEMO_COURSE } from "./demo-course";
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
    (one question at a time, instant feedback, reteach, mastery).
-   Real phase 1: browser Web Speech API voices (Maya teaches, Kavi asks, line by
+   Real phase 1: browser Web Speech API voices (two voices, line by
    line), lesson creation through the server API route. No fake users. */
 
 function Icon({ d, size = 22 }) {
@@ -79,7 +79,7 @@ export default function Home() {
   const [speed, setSpeed] = useState(0.95);
   const [ended, setEnded] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
-  const voiceRef = useRef({ line: 0, speed: 0.95, active: false });
+  const voiceRef = useRef({ line: 0, speed: 0.95, active: false, audio: null, token: 0, cache: new Map() });
   const [creating, setCreating] = useState(false);
   const [retryWait, setRetryWait] = useState(0); // seconds until auto-retry
   const [createAttempt, setCreateAttempt] = useState(0);
@@ -153,62 +153,80 @@ export default function Home() {
     const pool = en.length ? en : all;
     const female = pool.find((v) => /female|zira|samantha|aria|jenny|google uk english female/i.test(v.name));
     // Word-boundary male: plain /male/ also matches "Female" and would
-    // hand Maya the male voice and Kavi the female voice.
+    // keep teacher and question voices distinct.
     const male = pool.find((v) => v !== female && /\bmale\b|david|daniel|christopher|google uk english male/i.test(v.name));
-    const maya = female || pool[0] || null;
-    const kavi = male || pool.find((v) => v !== maya) || maya;
-    return { kavi, maya };
+    const teacher = female || pool[0] || null;
+    const student = male || pool.find((v) => v !== teacher) || teacher;
+    return { student, teacher };
   };
 
-  const speakLine = (index) => {
+  const fetchLineAudio = async (line) => {
+    const who = line.who === "Student" ? "Student" : "Teacher";
+    const cacheKey = who + "|" + line.text;
+    if (voiceRef.current.cache.has(cacheKey)) return voiceRef.current.cache.get(cacheKey);
+    const res = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: line.text, who }) });
+    if (!res.ok) throw new Error("voice");
+    const url = URL.createObjectURL(await res.blob());
+    voiceRef.current.cache.set(cacheKey, url);
+    return url;
+  };
+
+  const speakBrowserLine = (index, token) => {
     const lines = lesson.transcript;
-    if (!("speechSynthesis" in window)) {
-      setVoiceNote("Voice is not supported on this browser. Read the transcript, then answer the quiz.");
-      setVoiceState("idle"); voiceRef.current.active = false; return;
-    }
-    if (index >= lines.length) {
-      voiceRef.current.active = false; setVoiceState("idle"); setEnded(true);
-      setCurrentLine(lines.length - 1); return;
-    }
-    voiceRef.current.line = index; voiceRef.current.active = true;
-    setCurrentLine(index); setEnded(false);
     const line = lines[index];
+    if (!("speechSynthesis" in window)) { setVoiceNote("Voice is not supported on this browser. Read the transcript, then answer the quiz."); setVoiceState("idle"); voiceRef.current.active = false; return; }
     const utter = new SpeechSynthesisUtterance(line.text);
     const voices = pickVoices();
-    const isMaya = line.who === "Maya" || line.who === "Jordan";
-    utter.voice = isMaya ? voices.maya : voices.kavi;
-    // Maya is the main teacher: deep, warm, calm. Kavi is the student voice.
-    // At the default 0.95x setting Maya speaks at 0.95 and Kavi at 1.0;
-    // other speed choices scale both voices together.
-    utter.pitch = isMaya ? 0.9 : 0.85;
-    utter.rate = voiceRef.current.speed * (isMaya ? 1 : 1 / 0.95);
-    utter.onend = () => { if (voiceRef.current.active && voiceRef.current.line === index) speakLine(index + 1); };
-    utter.onerror = (e) => {
-      if (e.error === "canceled" || e.error === "interrupted") return;
-      if (voiceRef.current.active && voiceRef.current.line === index) speakLine(index + 1);
-    };
+    const isTeacher = line.who !== "Student";
+    utter.voice = isTeacher ? voices.teacher : voices.student;
+    utter.pitch = isTeacher ? 0.9 : 0.85;
+    utter.rate = voiceRef.current.speed * (isTeacher ? 1 : 1 / 0.95);
+    utter.onend = () => { if (voiceRef.current.active && voiceRef.current.token === token && voiceRef.current.line === index) speakLine(index + 1); };
+    utter.onerror = (e) => { if (e.error === "canceled" || e.error === "interrupted") return; if (voiceRef.current.active && voiceRef.current.token === token) speakLine(index + 1); };
     window.speechSynthesis.speak(utter);
     setVoiceState("playing");
   };
 
-  const playVoice = (fromLine) => {
-    if (!("speechSynthesis" in window)) {
-      setVoiceNote("Voice is not supported on this browser. Read the transcript, then answer the quiz."); return;
+  const speakLine = async (index) => {
+    const lines = lesson.transcript;
+    if (index >= lines.length) { voiceRef.current.active = false; setVoiceState("idle"); setEnded(true); setCurrentLine(lines.length - 1); return; }
+    const token = ++voiceRef.current.token;
+    voiceRef.current.line = index; voiceRef.current.active = true;
+    setCurrentLine(index); setEnded(false); setVoiceState("playing");
+    const line = lines[index];
+    try {
+      const url = await fetchLineAudio(line);
+      if (!voiceRef.current.active || voiceRef.current.token !== token) return;
+      if (lines[index + 1]) fetchLineAudio(lines[index + 1]).catch(() => {});
+      const audio = new Audio(url);
+      audio.playbackRate = voiceRef.current.speed;
+      voiceRef.current.audio = audio;
+      audio.onended = () => { if (voiceRef.current.active && voiceRef.current.token === token && voiceRef.current.line === index) speakLine(index + 1); };
+      audio.onerror = () => { if (voiceRef.current.active && voiceRef.current.token === token) speakBrowserLine(index, token); };
+      await audio.play();
+    } catch {
+      if (voiceRef.current.active && voiceRef.current.token === token) speakBrowserLine(index, token);
     }
-    window.speechSynthesis.cancel();
+  };
+
+  const playVoice = (fromLine) => {
+    voiceRef.current.token++;
+    if (voiceRef.current.audio) { voiceRef.current.audio.pause(); voiceRef.current.audio = null; }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoiceNote("");
     // Small delay lets cancel settle before speaking (Chrome quirk).
     setTimeout(() => speakLine(fromLine), 60);
   };
 
   const togglePlay = () => {
-    if (voiceState === "playing") { window.speechSynthesis?.pause(); setVoiceState("paused"); return; }
-    if (voiceState === "paused") { window.speechSynthesis?.resume(); setVoiceState("playing"); return; }
+    if (voiceState === "playing") { voiceRef.current.audio?.pause(); window.speechSynthesis?.pause(); setVoiceState("paused"); return; }
+    if (voiceState === "paused") { if (voiceRef.current.audio) voiceRef.current.audio.play().catch(() => {}); else window.speechSynthesis?.resume(); setVoiceState("playing"); return; }
     playVoice(ended ? 0 : currentLine);
   };
 
   const stopVoice = () => {
-    voiceRef.current.active = false;
+    voiceRef.current.active = false; voiceRef.current.token++;
+    if (voiceRef.current.audio) { voiceRef.current.audio.pause(); voiceRef.current.audio = null; }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setVoiceState("idle");
   };
@@ -240,6 +258,14 @@ export default function Home() {
     window.speechSynthesis.addEventListener?.("voiceschanged", onVoices);
     return () => window.speechSynthesis.removeEventListener?.("voiceschanged", onVoices);
   }, []);
+
+  useEffect(() => {
+    if (view !== "player") return;
+    const el = document.querySelector(`[data-transcript-line="${currentLine}"]`);
+    if (!el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [currentLine, view]);
 
   const activeChapter = useMemo(() => {
     let idx = 0;
@@ -685,24 +711,6 @@ export default function Home() {
                 </div>
                 <button className="play-btn play-small" aria-label="Open demo course from lesson card" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
               </article>
-              <div className="product-preview" aria-label="EchoClass lesson preview">
-                <div className="preview-head"><span>Biology · Photosynthesis course</span><span>Demo course · No account needed</span></div>
-                <div className="preview-body">
-                  <img src="/favicon.svg" alt="" width="72" height="72" />
-                  <div>
-                    <h2>Lesson 1: What Photosynthesis Is</h2>
-                    <p>Pass the quiz, Lesson 2 opens. Maya teaches, Kavi asks, plain words.</p>
-                  </div>
-                  <button className="play-btn play-small" aria-label="Open demo course from preview" onClick={() => openCourse(DEMO_COURSE)}><PlayIcon size={22} /></button>
-                </div>
-                <div className="preview-progress" aria-hidden="true"><span /></div>
-                <ol className="preview-chapters">
-                  <li><span>1</span>What Photosynthesis Is</li>
-                  <li><span>2</span>What the Plant Makes</li>
-                  <li><span>3</span>Why It Matters and Exam Shape</li>
-                </ol>
-                <p className="preview-note">Real voices from your phone or browser. Press play and hear Maya teach with stories and examples, while Kavi asks student questions. Transcript and quiz follow along.</p>
-              </div>
             </div>
           </section>
 
@@ -728,7 +736,7 @@ export default function Home() {
             <div className="steps">
               {[
                 ["1", "Add handout", "PDF, PPTX, DOCX, or photo. AI analyzes it and splits it into Lesson 1, Lesson 2, Lesson 3. No handout? Type the course name for a full course."],
-                ["2", "Listen and answer", "Hear Maya teach one small lesson with a story and a mind picture, while Kavi asks student questions. Then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
+                ["2", "Listen and answer", "Listen to one small lesson in plain words, with a real example first. Then answer its quiz. Fix weak parts gently until 100% mastery, and the next lesson opens."],
                 ["3", "Master", "Weak parts are retaught simpler, one at a time. Finish all lessons, then take the final mixed exam quiz."],
               ].map(([n, t, d]) => (
                 <article className="step-card" key={n}>
@@ -883,7 +891,7 @@ export default function Home() {
                     ? `Course maker is resting (free limit). Trying again by itself in ${retryWait} seconds. Keep this page open, no need to tap.`
                     : createAttempt > 1
                       ? "Trying again now. Finished lessons are saved, so it resumes where it stopped."
-                      : "Maya is making your lessons in small batches. A full course can take a minute. Breathe, keep this page open."}
+                      : "Your lessons are being made in small batches. A full course can take a minute. Breathe, keep this page open."}
                 </p>
                 <button type="button" className="btn btn-ghost btn-small create-stop" onClick={() => { createAbortRef.current = true; setCreating(false); setRetryWait(0); }}>Stop</button>
               </>
@@ -998,7 +1006,7 @@ export default function Home() {
           <div className="player-main">
             <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
-            <p className="player-sub">Maya teaches with stories · Kavi asks</p>
+            <p className="player-sub">Plain words · Real example first · Exam line marked</p>
             <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}
@@ -1034,7 +1042,7 @@ export default function Home() {
               ))}
               <button className="pill" aria-label="Stop voice" onClick={stopVoice}>Stop</button>
             </div>
-            <p className="muted center" role="status">{voiceState === "playing" ? `Now speaking: ${lesson.transcript[currentLine]?.who === "Kavi" ? "Kavi, asking" : "Maya, teaching"}` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play. Maya will teach, and Kavi will ask questions."}</p>
+            <p className="muted center" role="status">{voiceState === "playing" ? `Playing line ${currentLine + 1} of ${lesson.transcript.length}.` : voiceState === "paused" ? "Paused. Tap play to resume." : "Tap play to listen. Tap any line to replay from there."}</p>
             {ended && <p className="sweet-line" role="status">Lesson finished. Beautiful work. Now answer gently.</p>}
             <button className="btn btn-big btn-full" onClick={startQuiz}>I am ready. Answer quiz</button>
           </div>
@@ -1054,12 +1062,17 @@ export default function Home() {
 
             <h2 className="side-title">Transcript</h2>
             <div className="transcript">
-              {lesson.transcript.map((line, i) => (
-                <button key={i} className={`line ${i === currentLine ? "line-on" : ""}`} onClick={() => seekLine(i)} aria-current={i === currentLine ? "true" : undefined}>
-                  <span className="line-who">{line.who === "Jordan" || line.who === "Maya" ? "Maya · Teacher" : "Kavi · Student"} · Line {i + 1}</span>
-                  <span>{line.text}</span>
+              {lesson.transcript.map((line, i) => {
+                const isExam = /exam line:/i.test(line.text);
+                const isExample = /^for example/i.test(line.text.trim());
+                return (
+                <button key={i} data-transcript-line={i} className={`line ${i === currentLine ? "line-on" : i < currentLine ? "line-past" : ""} ${isExam ? "line-exam" : ""} ${isExample ? "line-example" : ""}`} onClick={() => seekLine(i)} aria-current={i === currentLine ? "true" : undefined} aria-label={`Play from this line: ${line.text.slice(0, 60)}`}>
+                  {isExam && <span className="exam-pill">Exam line</span>}
+                  <span className="line-text">{line.text}</span>
+                  {i === currentLine && <span className="line-play" aria-hidden="true">{voiceState === "playing" ? <PauseIcon size={16} /> : <PlayIcon size={16} />}</span>}
                 </button>
-              ))}
+                );
+              })}
             </div>
 
             <h2 className="side-title">Key points</h2>
@@ -1080,6 +1093,11 @@ export default function Home() {
                 )}
               </>
             )}
+          </div>
+          <div className="mini-player" aria-label="Mini player">
+            <button className="play-btn mini-play" aria-label={voiceState === "playing" ? "Pause lesson" : "Play lesson"} onClick={togglePlay}>{voiceState === "playing" ? <PauseIcon size={22} /> : <PlayIcon size={22} />}</button>
+            <div className="mini-meta"><strong>{lesson.topic}</strong><span>Line {currentLine + 1} of {lesson.transcript.length}</span></div>
+            <button className="btn btn-small" onClick={startQuiz}>Quiz</button>
           </div>
         </section>
       )}

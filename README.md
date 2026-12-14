@@ -26,7 +26,7 @@ Most study apps give you more text to read. EchoClass gives you a teacher in you
 
 1. **Upload** a handout (PDF, PPT, DOC), a photo, or type a course name
 2. **Course is sized to the material** — small topic or photo: 3 lessons; normal handout: 6 lessons; big handout or full course: 12 lessons. Each lesson teaches one clear idea
-3. **Listen** — a short podcast lesson in plain words: Maya teaches like a warm human teacher, story hook, mind picture, Nigerian example, pause-and-think, exam trick, recap challenge; Kavi asks student questions. No textbook reading
+3. **Listen** — a short podcast lesson in plain words: Teacher teaches one concept at a time: real life Nigerian example first, plain simple words, short sentences, common mistake, one exam line to write in the exam hall; Student asks student questions. No textbook reading, no filler
 4. **Answer** — a retrieval quiz from memory checks what you really understood
 5. **Reteach** — only the weak parts, explained simpler, answer again until 100% mastery opens the next lesson
 6. **Final exam** — mixed questions from every lesson
@@ -46,7 +46,7 @@ Most study apps give you more text to read. EchoClass gives you a teacher in you
 
 1. **Landing** — story and live demo, no signup wall
 2. **Create lesson** — topic, handout, or photo
-3. **Lesson player** — Maya teaching and Kavi asking, chapters, transcript, speed control
+3. **Lesson player** — Teacher teaching and Student asking, chapters, transcript, speed control
 4. **Quiz** — one question at a time, instant explanation
 5. **Reteach + mastery** — weak topics, 2-minute reteach, score before → after
 

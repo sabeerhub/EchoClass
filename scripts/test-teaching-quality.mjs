@@ -44,13 +44,13 @@ rejects("rejects long sentence over 24 words", (r) => {
   r.script[3].text = "The plant uses sunlight and water and carbon dioxide and chlorophyll and roots and leaves and air and soil minerals together every single day without stopping at all during the bright season.";
 });
 rejects("rejects too short lesson", (r) => {
-  r.script = r.script.map((l) => ({ ...l, text: l.who === "Kavi" ? "Why is that?" : "For example, a leaf. Exam line: plants make food. Say it back, then quiz." }));
+  r.script = r.script.map((l) => ({ ...l, text: l.who === "Student" ? "Why is that?" : "For example, a leaf. Exam line: plants make food. Say it back, then quiz." }));
 });
 rejects("rejects duplicate quiz options", (r) => { r.quiz[0].options[1] = r.quiz[0].options[0]; });
 rejects("rejects all of the above option", (r) => { r.quiz[0].options[2] = "All of the above"; });
 rejects("rejects reteach copy of explain", (r) => { r.quiz[0].reteach = r.quiz[0].explain; });
 rejects("rejects thin explain", (r) => { r.quiz[0].explain = "Because yes."; });
 rejects("rejects duplicate quiz questions", (r) => { r.quiz[1].q = r.quiz[0].q; });
-rejects("rejects Kavi teaching without question", (r) => { r.script[1].text = "The plant eats the soil under it."; });
+rejects("rejects Student teaching without question", (r) => { r.script[1].text = "The plant eats the soil under it."; });
 
 console.log(`\n${passed} teaching quality checks passed`);
