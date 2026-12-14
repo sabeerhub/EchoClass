@@ -76,10 +76,10 @@ export default function Home() {
   // player: real browser voices, line by line (Web Speech API)
   const [voiceState, setVoiceState] = useState("idle"); // idle | playing | paused
   const [currentLine, setCurrentLine] = useState(0);
-  const [speed, setSpeed] = useState(0.95);
+  const [speed, setSpeed] = useState(0.92);
   const [ended, setEnded] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
-  const voiceRef = useRef({ line: 0, speed: 0.95, active: false, audio: null, token: 0, cache: new Map() });
+  const voiceRef = useRef({ line: 0, speed: 0.92, active: false, audio: null, token: 0, cache: new Map() });
   const [creating, setCreating] = useState(false);
   const [retryWait, setRetryWait] = useState(0); // seconds until auto-retry
   const [createAttempt, setCreateAttempt] = useState(0);
@@ -563,7 +563,7 @@ export default function Home() {
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
         <button className="brand" onClick={() => setView("home")} aria-label="EchoClass home">
-          <img src="/favicon.svg" alt="" width="38" height="38" />
+          <img src="/logo-icon.svg" alt="" width="38" height="38" />
           <span>EchoClass</span>
         </button>
         <nav className="topnav" aria-label="Main">
@@ -639,7 +639,7 @@ export default function Home() {
         <section className="wrap auth-shell" aria-label={view === "login" ? "Log in" : "Sign up"}>
           <button className="back-btn" onClick={() => setView("home")}><Icon d={<path d="m14 6-6 6 6 6" />} size={20} /> Back to home</button>
           <div className="auth-card">
-            <img className="auth-logo" src="/favicon.svg" alt="EchoClass logo" width="56" height="56" />
+            <img className="auth-logo" src="/logo-icon.svg" alt="EchoClass logo" width="56" height="56" />
             <h1 className="auth-title">{view === "login" ? "Welcome back." : "Create your account."}</h1>
             <p className="lead-small">{view === "login" ? "Log in to create courses and open My courses." : "Start learning. Add your handout, master lesson by lesson."}</p>
             <form className="auth-form" noValidate onSubmit={(e) => {
@@ -704,7 +704,7 @@ export default function Home() {
                 <Button variant="secondary" className="h-[54px] rounded-full px-8 text-[17px] font-semibold shadow-none" onClick={requireAuth}>Create from handout</Button>
               </div>
               <article className="hero-lesson">
-                <img src="/favicon.svg" alt="" width="52" height="52" />
+                <img src="/logo-icon.svg" alt="" width="52" height="52" />
                 <div className="lesson-meta">
                   <h2>Photosynthesis: How Plants Make Food</h2>
                   <p>Biology · Demo course · 3 lessons · Final exam quiz</p>
@@ -905,7 +905,7 @@ export default function Home() {
             <div className="lesson-list">
               {courses.filter((c) => !c.courseData?.demo && c.id !== DEMO_COURSE.id).map((c) => (
                 <article className="lesson-row" key={c.id}>
-                  <img src="/favicon.svg" alt="" width="52" height="52" />
+                  <img src="/logo-icon.svg" alt="" width="52" height="52" />
                   <div className="lesson-meta">
                     <h3>{c.title}</h3>
                     <p>{c.course} · {c.level} · {masteredCount(c.courseData)} of {c.courseData.lessons.length} lessons done</p>
@@ -1011,7 +1011,7 @@ export default function Home() {
             <p className="demo-label">Real voices from your phone or browser. Voice sound can change by device. Transcript is always here.</p>
             {voiceNote && <p className="auth-note" role="status">{voiceNote}</p>}
             <div className="artwork artwork-big">
-              <img src="/favicon.svg" alt="EchoClass logo: orange echo arcs forming a C with a black play button" />
+              <img src="/logo-icon.svg" alt="EchoClass logo: headphones over an open book with a play button" />
             </div>
             <div className="scrub-row">
               <span>Line {currentLine + 1}</span>
@@ -1291,7 +1291,7 @@ export default function Home() {
       <footer>
         <div className="footer-grid">
           <div className="footer-col footer-about">
-            <div className="footer-brand"><img src="/favicon.svg" alt="" width="30" height="30" /><span>EchoClass</span></div>
+            <div className="footer-brand"><img src="/logo-icon.svg" alt="" width="30" height="30" /><span>EchoClass</span></div>
             <p>Listen. Answer. Master.<br />Teacher that fits in your ear.</p>
           </div>
           <nav className="footer-col" aria-label="Product">

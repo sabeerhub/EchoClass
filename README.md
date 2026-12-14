@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/favicon.svg" width="120" alt="EchoClass logo" />
+<img src="public/logo.svg" width="260" alt="EchoClass logo" />
 
 # EchoClass
 

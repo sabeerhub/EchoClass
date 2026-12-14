@@ -1,10 +1,10 @@
-// Server only voice route. The SpeechifyAI key lives in the Amplify
+// Server only voice route. Teacher voice is calm and measured, close to the Muse speaking style Sabeer asked for. Exact Muse voice has no public API, so this is the closest SpeechifyAI voice, not a copy. The SpeechifyAI key lives in the Amplify
 // environment variable SPEECHIFY_API_KEY and never reaches the browser,
 // the repo, or chat. If the key is missing or SpeechifyAI fails, the
 // client falls back to the phone browser voice.
 export const runtime = "nodejs";
 
-const VOICES = { Teacher: "harper_32", Student: "wyatt_32" };
+const VOICES = { Teacher: "beatrice_32", Student: "wyatt_32" };
 
 export async function POST(request) {
   const key = process.env.SPEECHIFY_API_KEY;
