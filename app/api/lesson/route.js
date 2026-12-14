@@ -1,115 +1,9 @@
 // EchoClass lesson maker. Server only: the Groq key never reaches the browser.
 export const runtime = "nodejs";
+import { clean, validateAnalysis, validateLesson, validateQuizList } from "./teaching-quality.js";
+
 
 const LEVELS = ["Simple", "Exam", "Deep"];
-
-function clean(value, max) {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-
-function validateAnalysis(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const summary = clean(raw.summary, 500);
-  const list = (v, n, max) => (Array.isArray(v) ? v.slice(0, n).map((x) => clean(x, max)).filter(Boolean) : []);
-  const structure = list(raw.structure, 6, 120);
-  const keyConcepts = list(raw.keyConcepts, 6, 160);
-  const examPoints = list(raw.examPoints, 6, 200);
-  if (summary.length < 20 || keyConcepts.length < 2 || examPoints.length < 1) return null;
-  return { summary, structure, keyConcepts, examPoints };
-}
-
-function validateLesson(raw, topic, course, level, sourceKind, minScript = 10) {
-  if (!raw || typeof raw !== "object") return null;
-  const title = clean(raw.title, 120) || topic;
-  if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
-  const transcript = [];
-  for (const line of raw.script.slice(0, 12)) {
-    const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
-    const text = clean(line?.text, 300);
-    if (!who || text.length < 5) return null;
-    transcript.push({ who, text });
-  }
-  // Maya is the main teacher voice; Kavi only asks student questions.
-  // Reject scripts where Kavi leads, so the repair retry can fix the roles.
-  const mayaLines = transcript.filter((line) => line.who === "Maya").length;
-  if (transcript[0]?.who !== "Maya" || transcript[transcript.length - 1]?.who !== "Maya" || mayaLines <= transcript.length / 2) return null;
-  // Lively human teaching, not textbook reading. Reject flat scripts so the
-  // repair retry rewrites them with a hook, a mind picture, and energy.
-  const allText = transcript.map((line) => line.text).join(" ");
-  const lower = allText.toLowerCase();
-  const wordCounts = transcript.map((line) => line.text.split(/\s+/).filter(Boolean).length);
-  if (wordCounts.some((n) => n > 42)) return null; // short spoken lines only
-  if (wordCounts.reduce((a, b) => a + b, 0) / wordCounts.length > 30) return null;
-  if (transcript.some((line) => (line.text.match(/[.!?]+/g) || []).length > 4)) return null;
-  if (/in this lesson we will discuss|it is important to note|furthermore|in conclusion|as we have seen/.test(lower)) return null;
-  const kavi = transcript.filter((line) => line.who === "Kavi");
-  if (!kavi.length || kavi.some((line) => !line.text.includes("?"))) return null; // Kavi always asks
-  const first = transcript[0].text;
-  if (!/[?!]/.test(first) && !/^(imagine|picture|wait|look|listen|quick|see|think)/i.test(first)) return null; // story hook opener
-  if (!/(imagine|picture|think of|like a|like an|as if)/.test(lower)) return null; // mind-picture analogy
-  if (!/(pause|think first|guess|what do you think|before i tell)/.test(lower)) return null; // pause-and-think moment
-  if (!/(exam|trap|marks|examiner)/.test(lower)) return null; // exam trick
-  const last = transcript[transcript.length - 1].text.toLowerCase();
-  if (!/(challenge|recap|say it|tell me|quiz|your turn)/.test(last)) return null; // recap challenge close
-  const bangs = (allText.match(/!/g) || []).length;
-  if (bangs < 1 || bangs > 4) return null; // energy, not shouting
-  if ((lower.match(/\b(haha|lol)\b/g) || []).length > 1) return null; // at most one small joke
-  if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 2) return null;
-  const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
-  if (keyPoints.length < 2) return null;
-  if (!Array.isArray(raw.quiz) || raw.quiz.length < 5) return null;
-  const quiz = [];
-  for (const q of raw.quiz.slice(0, 5)) {
-    const question = clean(q?.q, 240);
-    const options = Array.isArray(q?.options) ? q.options.slice(0, 3).map((o) => clean(o, 180)) : [];
-    const answer = Number(q?.answer);
-    const weak = clean(q?.weak, 90);
-    const explain = clean(q?.explain, 360);
-    const reteach = clean(q?.reteach, 420);
-    if (!question || options.length !== 3 || options.some((o) => !o)) return null;
-    if (!Number.isInteger(answer) || answer < 0 || answer > 2) return null;
-    if (!weak || !explain || !reteach) return null;
-    quiz.push({ q: question, options, answer, weak, explain, reteach });
-  }
-  let chapters = [];
-  if (Array.isArray(raw.chapters)) {
-    chapters = raw.chapters
-      .slice(0, 5)
-      .map((c) => ({ line: Number.isInteger(c?.line) ? Math.max(0, Math.min(transcript.length - 1, c.line)) : 0, title: clean(c?.title, 80) }))
-      .filter((c) => c.title);
-  }
-  if (!chapters.length) {
-    chapters = [
-      { line: 0, title: "What it means" },
-      { line: Math.floor(transcript.length / 3), title: "Main points" },
-      { line: Math.floor((transcript.length * 2) / 3), title: "Example and exam shape" },
-    ];
-  }
-  const analysis = validateAnalysis(raw.analysis);
-  // A PDF lesson must carry its document analysis; without it we do not save.
-  if (sourceKind === "PDF" && !analysis) return null;
-  const idea = clean(raw.idea, 180);
-  return { topic: title, ...(idea ? { idea } : {}), course: course || "My course", level, chapters, transcript, keyPoints, quiz, ...(analysis ? { analysis } : {}) };
-}
-
-
-function validateQuizList(raw, expected) {
-  if (!Array.isArray(raw) || raw.length < expected) return null;
-  const quiz = [];
-  for (const item of raw.slice(0, expected)) {
-    const question = clean(item?.q, 240);
-    const options = Array.isArray(item?.options) ? item.options.slice(0, 3).map((o) => clean(o, 180)) : [];
-    const answer = Number(item?.answer);
-    const weak = clean(item?.weak, 90);
-    const explain = clean(item?.explain, 360);
-    const reteach = clean(item?.reteach, 420);
-    if (!question || options.length !== 3 || options.some((o) => !o)) return null;
-    if (!Number.isInteger(answer) || answer < 0 || answer > 2) return null;
-    if (!weak || !explain || !reteach) return null;
-    quiz.push({ q: question, options, answer, weak, explain, reteach });
-  }
-  return quiz;
-}
 
 function finalQuizCount(lessonCount) { return lessonCount >= 12 ? 10 : lessonCount >= 6 ? 6 : 5; }
 
@@ -234,22 +128,25 @@ export async function POST(request) {
       ? "Very simple everyday words, short lines."
       : level === "Deep"
         ? "More detail, common traps, still plain words."
-        : "Exam focus: definition, numbered points in words, one example, exam answer shape.";
+        : "Exam focus: real example first, plain meaning, steps, common mistake, one exam line.";
 
 
-  // How Maya teaches: a warm human teacher, never a textbook reader.
-  const teachingStyle = `TEACHING STYLE, most important: Maya is a warm human teacher talking to one tired student, not reading a textbook. Boring is failure.
-Every lesson script follows this living shape:
-1. Story hook first line: start inside a small real scene or a surprising question, never "Lesson one" or "Today we will discuss". Example energy: "Wait. Your phone battery died at 2 percent. Who is really in charge here?"
-2. Kavi says the real confusion a student feels, as a question.
-3. Maya paints a mind picture: one analogy with "imagine", "picture", or "think of it like". One picture, kept through the lesson.
-4. Maya teaches the idea in short spoken lines, one thought per line, plain words. Nigerian real-life example where it fits naturally: market, hostel, generator and light, bus, WhatsApp, farm, rain, football, phone data. Never force it, never stereotype.
-5. Pause-and-think: Maya or Kavi says "Pause. Think first." or "Guess before I tell you", then the answer lands.
-6. At most ONE small joke in the whole lesson, gentle, about the topic. No joke is also fine.
-7. Exam trick: Maya names the trap examiners love and the exact line that earns marks.
-8. Recap challenge last line: Maya challenges the student to say it back in their own words, then points to the quiz.
-Energy: vary the voice with punctuation. Short punchy lines. A question here, one exclamation there, never shouting. Lines sound spoken: contractions, "see?", "right?", "now watch this". Each line under 35 words, up to three short spoken sentences.
-Never: textbook phrases, long definitions read aloud, lists read like a document, shame words, repeating the same sentence shape every line. Facts stay correct and come from the handout when one is given; the story and picture only carry the facts, they never replace them.`;
+  // How Maya teaches. Standard set by Sabeer 14 Dec 2026 after he said
+  // the AI teaches rubbish: example first, one concept, plain words,
+  // exam line, no filler. Story and jokes do not replace teaching.
+  const teachingStyle = `TEACHING RULES, follow exactly. Maya teaches one tired Nigerian university student. Clear is success. Fancy is failure.
+1. ONE concept per lesson. If a second big idea appears, leave it for another lesson.
+2. Real life example FIRST, in Maya line 1, labelled "For example,". Use a small true scene the student knows: hostel, market, bus, phone data, generator and light, WhatsApp, farm, rain, football, classroom. The example must show the concept working, not just mention it.
+3. Then the meaning in plain simple words. Short sentences. One thought per sentence. No sentence over 20 words. Use the handout words for key terms, then explain each key term at once in simple words.
+4. Then how it works, step by step, tied back to the same example. Same example all lesson. Do not change example midway.
+5. Name the common mistake students make on this exact concept, and say why it is wrong in one short sentence.
+6. Give ONE exam line, starting with the exact words "Exam line:". It is the sentence the student can write in the exam hall to earn marks. Correct, complete, plain.
+7. Close by asking the student to say the idea back in their own words, then point to the quiz.
+Kavi is the student. Kavi asks the real confusion as a short question. Kavi never teaches.
+Never: long grammar, textbook phrases, filler, jokes, praise padding, repeating the same point in new words, facts from outside the handout when a handout is given.
+Handout rule: teach ONLY from the handout. If the handout does not cover a part, Maya says plainly: "Your handout does not cover this part. Check your handout or ask your lecturer." Then teach only the covered parts. Never invent a fact to fill a gap.
+Quiz rules: 5 questions. Each question tests one exact point taught in this lesson, nothing outside it. Correct option clearly correct. Wrong options are real common mistakes, not silly options. No trick wording, no "all of the above". Vary the correct index. weak names the exact concept tested, in plain words. explain says why the correct answer is right and why the common mistake is wrong, in 2 short sentences. reteach teaches only that weak part again with a DIFFERENT small example, simpler than the lesson. Reteach is not a copy of explain.
+keyPoints: short plain points from the lesson. One keyPoint must start with "Exam line:" and match the exam line taught.`;
 
   const lessonCount = mode === "course" ? chooseLessonCount({ sourceText, sourcePages, topic }) : 1;
   const finalCount = finalQuizCount(lessonCount);
@@ -301,7 +198,7 @@ Return ONLY JSON with this exact shape:
   }],
   "finalQuiz": [{"q": "mixed question from any lesson", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach"}]
 }
-Rules: lessons exactly ${lessonCount}. Each script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal and finish the idea, 7 Maya exam trick, 8 Maya recap challenge into the quiz.
+Rules: lessons exactly ${lessonCount}. Each script exactly 8 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer plus common mistake, 7 Maya Exam line: sentence, 8 Maya say it back then quiz.
 Each chapters 2, first chapter line 0. Each keyPoints exactly 3, short. Each quiz exactly 5 questions, 3 options each, answer index 0, 1, or 2, vary the correct index.
 finalQuiz exactly ${finalCount} questions mixed from all lessons. analysis is required when handout text is given.
 Facts must be correct, and from the handout when handout text is given.`;
@@ -320,7 +217,7 @@ Return ONLY JSON with this exact shape:
   "analysis": {"summary": "2 to 3 plain sentences: what this PDF is about and how it is organized", "structure": ["main heading or section, in PDF order"], "keyConcepts": ["key concept or definition from the PDF"], "examPoints": ["point likely to be asked in an exam, from the PDF"]},` : ""}
   "quiz": [{"q": "question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part name", "explain": "plain reason", "reteach": "simpler reteach of only this part"}]
 }
-Rules: script exactly 10 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Kavi, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal, 7 Maya deeper point or second example, 8 Kavi checking question, 9 Maya exam trick, 10 Maya recap challenge into the quiz.
+Rules: script exactly 10 lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Kavi, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer, 7 Maya common mistake and why it is wrong, 8 Kavi checking question, 9 Maya Exam line: sentence, 10 Maya say it back then quiz.
 chapters 3 to 4, line is the script index where the chapter starts, first chapter line 0.
 keyPoints 4 to 5.${sourceKind === "PDF" ? " analysis is required: summary, structure 3 to 6 items, keyConcepts 4 to 6, examPoints 3 to 5, all taken from the PDF only." : ""} quiz exactly 5 questions, 3 options each, answer is index 0, 1, or 2. Vary the correct index.
 Facts must be correct. If the topic is unclear, teach the most common school meaning.`;
@@ -338,14 +235,14 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         signal: controller.signal,
         body: JSON.stringify({
-          model, temperature: 0.55, max_completion_tokens: tokens,
+          model, temperature: 0.3, max_completion_tokens: tokens,
           // gpt-oss reasons before answering and reasoning eats the same
           // budget: low effort + no reasoning in the reply stops truncated
           // JSON (live failure 2026-12-12: finish_reason length at 4000).
           ...(model.includes("gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
           response_format: { type: "json_object" },
           messages: [
-            { role: "system", content: "You are EchoClass lesson maker. Maya teaches like a warm human teacher with stories and mind pictures, never like a textbook. Return only valid complete JSON. Keep every string short. Plain words, correct facts." },
+            { role: "system", content: "You are EchoClass lesson maker. Maya teaches one concept at a time: real life example first, plain simple words, short sentences, one Exam line:. No filler, no jokes, no invented facts. Teach only from the handout when one is given, and say plainly when the handout does not cover a part. Return only valid complete JSON." },
             { role: "user", content: userPrompt },
           ],
         }),
@@ -428,8 +325,8 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
   }
 
   const repairHint = mode === "course"
-    ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short lively lines (Maya hook, Kavi question, mind picture, example, pause think, reveal, exam trick, recap challenge), each quiz 5, finalQuiz ${finalCount}.`
-    : "Script 10 short lively lines (Maya hook, Kavi question, mind picture, example, pause think, reveal, exam trick, recap challenge), quiz 5.";
+    ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short plain lines (Maya For example first, Kavi question, plain meaning, steps in same example, Kavi check, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz explain and reteach full sentences, reteach different from explain, each quiz 5, finalQuiz ${finalCount}.`
+    : "Script 10 short plain lines (Maya For example first, Kavi question, plain meaning, steps in same example, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz 5 with full explain and different reteach.";
 
   if (mode === "course" && lessonCount >= 6) {
     // Normal (6) and big/full (12) courses generate in small batches so no
@@ -462,7 +359,7 @@ Return ONLY JSON:
   "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Maya or Kavi", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya story hook, 2 Kavi confusion question, 3 Maya mind picture, 4 Maya teaches with Nigerian real-life example, 5 Kavi pause-and-think guess question, 6 Maya reveal, 7 Maya exam trick, 8 Maya recap challenge into the quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Maya, Kavi, Maya, Maya, Kavi, Maya, Maya, Maya. Line jobs: 1 Maya real life example first, starting For example, 2 Kavi confusion question, 3 Maya plain meaning of the one concept, 4 Maya how it works step by step in the same example, 5 Kavi checking question, 6 Maya answer plus common mistake, 7 Maya Exam line: sentence, 8 Maya say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];
@@ -480,7 +377,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
     let batchOk = true;
     for (let from = 1; from <= lessonCount; from += batchSize) {
       const to = Math.min(from + batchSize - 1, lessonCount);
-      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 8 short lively lines, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
+      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 8 short plain lines, For example first, Exam line: present, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
       const batchKey = cacheKey + ":" + from + "-" + to;
       let batch = { value: cacheGet(batchCache, batchKey) };
       if (!batch.value) {

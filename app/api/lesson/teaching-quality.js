@@ -1,0 +1,141 @@
+// EchoClass teaching quality gate. Pure functions, no API calls.
+// A lesson that fails here is not saved. The repair retry rewrites it.
+// Standard (Sabeer, 14 Dec 2026): plain simple words, real life example
+// first, one concept at a time, one clear exam line, short sentences,
+// no filler. Quiz checks the exact concept taught. Reteach fixes only
+// the weak part, in a different way.
+
+export function clean(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const words = (s) => s.split(/\s+/).filter(Boolean);
+
+// Filler and textbook padding. One hit rejects the lesson.
+const FILLER = /in this lesson we will|today we will discuss|it is important to note|furthermore|moreover|in conclusion|as we have seen|delve|leverage|utilize|in the realm of|when it comes to|plays a crucial role|plays a vital role|it is worth noting|needless to say|at the end of the day|in today's world|ever evolving|game changer|unlock the power|dive into|let's dive|haha|\blol\b/;
+
+export function validateAnalysis(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const summary = clean(raw.summary, 500);
+  const list = (v, n, max) => (Array.isArray(v) ? v.slice(0, n).map((x) => clean(x, max)).filter(Boolean) : []);
+  const structure = list(raw.structure, 6, 120);
+  const keyConcepts = list(raw.keyConcepts, 6, 160);
+  const examPoints = list(raw.examPoints, 6, 200);
+  if (summary.length < 20 || keyConcepts.length < 2 || examPoints.length < 1) return null;
+  return { summary, structure, keyConcepts, examPoints };
+}
+
+// One quiz question. Shared by lesson quiz and final quiz.
+export function validateQuizItem(item) {
+  const question = clean(item?.q, 240);
+  const options = Array.isArray(item?.options) ? item.options.slice(0, 3).map((o) => clean(o, 180)) : [];
+  const answer = Number(item?.answer);
+  const weak = clean(item?.weak, 90);
+  const explain = clean(item?.explain, 360);
+  const reteach = clean(item?.reteach, 420);
+  if (question.length < 12 || options.length !== 3 || options.some((o) => o.length < 2)) return null;
+  if (!Number.isInteger(answer) || answer < 0 || answer > 2) return null;
+  // Options must be three different choices, never lazy filler options.
+  if (new Set(options.map(norm)).size !== 3) return null;
+  if (options.some((o) => /^(all|none) of the above$/i.test(o.trim()))) return null;
+  // Weak part names the exact concept. Explain says why. Reteach must be
+  // a real second teaching, not a copy of the explanation.
+  if (weak.length < 4 || explain.length < 30 || reteach.length < 40) return null;
+  if (norm(reteach) === norm(explain)) return null;
+  if (FILLER.test(`${question} ${explain} ${reteach}`.toLowerCase())) return null;
+  return { q: question, options, answer, weak, explain, reteach };
+}
+
+export function validateQuizList(raw, expected) {
+  if (!Array.isArray(raw) || raw.length < expected) return null;
+  const quiz = [];
+  for (const item of raw.slice(0, expected)) {
+    const q = validateQuizItem(item);
+    if (!q) return null;
+    quiz.push(q);
+  }
+  // No repeated questions.
+  if (new Set(quiz.map((q) => norm(q.q))).size !== quiz.length) return null;
+  return quiz;
+}
+
+export function validateLesson(raw, topic, course, level, sourceKind, minScript = 10) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = clean(raw.title, 120) || topic;
+  if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
+  const transcript = [];
+  for (const line of raw.script.slice(0, 12)) {
+    const who = (line?.who === "Maya" || line?.who === "Jordan") ? "Maya" : line?.who === "Kavi" ? "Kavi" : null;
+    const text = clean(line?.text, 300);
+    if (!who || text.length < 5) return null;
+    transcript.push({ who, text });
+  }
+  // Maya teaches. Kavi only asks the student question.
+  const mayaLines = transcript.filter((line) => line.who === "Maya").length;
+  if (transcript[0]?.who !== "Maya" || transcript[transcript.length - 1]?.who !== "Maya" || mayaLines <= transcript.length / 2) return null;
+  const kavi = transcript.filter((line) => line.who === "Kavi");
+  if (!kavi.length || kavi.some((line) => !line.text.includes("?"))) return null;
+
+  const allText = transcript.map((line) => line.text).join(" ");
+  const lower = allText.toLowerCase();
+  if (FILLER.test(lower)) return null;
+  // No repeated lines. Repetition is padding, not teaching.
+  if (new Set(transcript.map((line) => norm(line.text))).size !== transcript.length) return null;
+
+  // Length guard: enough teaching to learn from, short enough to finish.
+  // 8 line course lesson: 110 to 300 words. 10 line single lesson: 140 to 360.
+  const wordCounts = transcript.map((line) => words(line.text).length);
+  const totalWords = wordCounts.reduce((a, b) => a + b, 0);
+  const minWords = transcript.length <= 8 ? 110 : 140;
+  const maxWords = transcript.length <= 8 ? 300 : 360;
+  if (totalWords < minWords || totalWords > maxWords) return null;
+  if (wordCounts.some((n) => n > 38)) return null; // short spoken lines
+  // Short sentences only. Long grammar is where understanding dies.
+  for (const line of transcript) {
+    const sentences = line.text.split(/[.!?]+/).map((s) => s.trim()).filter(Boolean);
+    if (sentences.length > 4) return null;
+    if (sentences.some((s) => words(s).length > 24)) return null;
+  }
+  // Real life example first: it must appear in Maya's first two lines,
+  // before the definition work, and be labelled so the student sees it.
+  const mayaFirstTwo = transcript.filter((line) => line.who === "Maya").slice(0, 2).map((line) => line.text).join(" ");
+  if (!/(for example|example:|imagine|picture|think of|when you|in real life)/i.test(mayaFirstTwo)) return null;
+  // Name the common mistake or exam trap. Students lose marks there.
+  if (!/(common mistake|exam trap|trap that|trap steals|mistake:)/i.test(allText)) return null;
+  // One clear exam line the student can write in the exam hall.
+  if (!/exam line:/i.test(allText)) return null;
+  // Close by making the student say it back, then quiz.
+  const last = transcript[transcript.length - 1].text.toLowerCase();
+  if (!/(say it|tell me|your turn|quiz|recap)/.test(last)) return null;
+  // Energy is fine. Shouting is not.
+  if ((allText.match(/!/g) || []).length > 3) return null;
+
+  if (!Array.isArray(raw.keyPoints) || raw.keyPoints.length < 2) return null;
+  const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
+  if (keyPoints.length < 2) return null;
+  if (new Set(keyPoints.map(norm)).size !== keyPoints.length) return null;
+  if (!keyPoints.some((k) => /^exam line:/i.test(k))) return null;
+
+  const quiz = validateQuizList(raw.quiz, 5);
+  if (!quiz) return null;
+
+  let chapters = [];
+  if (Array.isArray(raw.chapters)) {
+    chapters = raw.chapters
+      .slice(0, 5)
+      .map((c) => ({ line: Number.isInteger(c?.line) ? Math.max(0, Math.min(transcript.length - 1, c.line)) : 0, title: clean(c?.title, 80) }))
+      .filter((c) => c.title);
+  }
+  if (!chapters.length) {
+    chapters = [
+      { line: 0, title: "Real life example" },
+      { line: Math.floor(transcript.length / 3), title: "What it means" },
+      { line: Math.floor((transcript.length * 2) / 3), title: "Exam line" },
+    ];
+  }
+  const analysis = validateAnalysis(raw.analysis);
+  if (sourceKind === "PDF" && !analysis) return null;
+  const idea = clean(raw.idea, 180);
+  return { topic: title, ...(idea ? { idea } : {}), course: course || "My course", level, chapters, transcript, keyPoints, quiz, ...(analysis ? { analysis } : {}) };
+}
