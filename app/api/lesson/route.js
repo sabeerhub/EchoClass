@@ -328,12 +328,12 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
     ? `Exactly ${lessonCount} lessons, each one idea, each script 8 short plain lines (Teacher For example first, Student question, plain meaning, steps in same example, Student check, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz explain and reteach full sentences, reteach different from explain, each quiz 5, finalQuiz ${finalCount}.`
     : "Script 10 short plain lines (Teacher For example first, Student question, plain meaning, steps in same example, common mistake, Exam line:, say it back), one keyPoint starting Exam line:, quiz 5 with full explain and different reteach.";
 
-  if (mode === "course" && lessonCount >= 6) {
+  if (mode === "course" && lessonCount >= 3) {
     // Normal (6) and big/full (12) courses generate in small batches so no
     // single JSON answer is too large: 6 = 2+2+2, 12 = 3+3+3+3. Each later batch
     // is told earlier lesson titles so nothing repeats and lessons build in
     // teaching order. Final exam quiz rides in the last batch.
-    const batchSize = 2; // small batches: kinder to free tokens-per-minute
+    const batchSize = 1; // one lesson per request: a whole course in one JSON was truncating and failing the quality gate on Sabeer phone 2026-12-15
     // Each batch reads only its slice of a big handout, not the whole
     // document again: that repeat was burning the free token limit.
     const batchHandout = (from, to) => {
@@ -359,7 +359,7 @@ Return ONLY JSON:
   "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Teacher or Student", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.${to === lessonCount ? ` finalQuiz exactly ${finalCount}, mixed across all ${lessonCount} lessons including the earlier titles.` : ""}`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];
@@ -368,7 +368,6 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
         if (!lesson) return null;
         lessons.push(lesson);
       }
-      if (to === lessonCount && !validateQuizList(raw.finalQuiz, finalCount)) return null;
       if (from === 1 && sourceText && !validateAnalysis(raw.analysis)) return null;
       return { title: clean(raw.title, 140), analysis: raw.analysis, lessons, rawLessons: raw.lessons.slice(0, to - from + 1), finalQuiz: raw.finalQuiz };
     };
@@ -377,12 +376,12 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
     let batchOk = true;
     for (let from = 1; from <= lessonCount; from += batchSize) {
       const to = Math.min(from + batchSize - 1, lessonCount);
-      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 8 short plain lines, For example first, Exam line: present, each quiz 5${to === lessonCount ? `, finalQuiz ${finalCount}` : ""}.`;
+      const hint = `Exactly ${to - from + 1} lessons (${from} to ${to}), each one idea, each script 8 short plain lines, For example first, common mistake named, Exam line: present, each quiz 5.`;
       const batchKey = cacheKey + ":" + from + "-" + to;
       let batch = { value: cacheGet(batchCache, batchKey) };
       if (!batch.value) {
         if (from > 1) await sleep(1500); // queue spacing between batches
-        batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 3800);
+        batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 2800);
         if (batch.value) cacheSet(batchCache, batchKey, batch.value);
       }
       if (!batch.value) { batchOk = false; if (batch.diag) lastDiag = batch.diag; break; }
@@ -390,6 +389,11 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
       if (to === lessonCount) finalQuiz = batch.value.finalQuiz;
       rawLessons.push(...batch.value.rawLessons);
       prevTitles.push(...batch.value.lessons.map((l) => l.topic));
+    }
+    if (batchOk && !finalQuiz) {
+      const finalPrompt = `Make the final exam quiz for a ${lessonCount}-lesson course. Lessons: ${prevTitles.join(" | ")}. Return ONLY JSON {"finalQuiz": [{"q": "mixed retrieval question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part", "explain": "plain reason in 2 short sentences", "reteach": "simpler reteach with a different example"}]}. Exactly ${finalCount} questions mixed across all lessons, 3 options each, vary answer index, no all of the above, reteach different from explain.`;
+      const finalGen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
+      if (finalGen.value) finalQuiz = finalGen.value; else batchOk = false;
     }
     if (batchOk) {
       const combined = { title, analysis, lessons: rawLessons, finalQuiz };
