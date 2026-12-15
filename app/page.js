@@ -809,7 +809,7 @@ export default function Home() {
           <div className="create-layout">
           <div className="create-main">
           <p className="eyebrow">Your EchoClass</p>
-          <h1 className="auth-title">Welcome back{firstName ? `, ${firstName}` : ""}</h1>
+          <h1 className="auth-title">Welcome back{firstName && firstName.length <= 16 && !/\d/.test(firstName) ? `, ${firstName}` : ""}</h1>
           <p className="create-subtitle">Add your handout</p>
           <p className="lead-small">PDF, PPTX, DOCX, or photo. AI splits it into Lesson 1, Lesson 2, Lesson 3. Pass one lesson, the next opens.</p>
 

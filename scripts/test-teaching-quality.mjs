@@ -40,8 +40,12 @@ rejects("rejects missing common mistake", (r) => {
   r.script = r.script.map((l) => ({ ...l, text: l.text.replace(/common mistake:/i, "Remember:") }));
 });
 rejects("rejects repeated lines", (r) => { r.script[3].text = r.script[2].text; });
-rejects("rejects long sentence over 24 words", (r) => {
+check("splits long sentence into short sentences", () => {
+  const r = good();
   r.script[3].text = "The plant uses sunlight and water and carbon dioxide and chlorophyll and roots and leaves and air and soil minerals together every single day without stopping at all during the bright season.";
+  const lesson = validateLesson(r, r.title, "Biology", "Exam", "", 8);
+  assert.ok(lesson, "long sentence lesson should pass after split");
+  assert.ok(lesson.transcript[3].text.includes(". "), "split should add sentence breaks");
 });
 rejects("rejects too short lesson", (r) => {
   r.script = r.script.map((l) => ({ ...l, text: l.who === "Student" ? "Why is that?" : "For example, a leaf. Exam line: plants make food. Say it back, then quiz." }));

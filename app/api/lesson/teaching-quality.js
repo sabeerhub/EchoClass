@@ -19,6 +19,27 @@ const words = (s) => s.split(/\s+/).filter(Boolean);
 // Filler and textbook padding. One hit rejects the lesson.
 const FILLER = /in this lesson we will|today we will discuss|it is important to note|furthermore|moreover|in conclusion|as we have seen|delve|leverage|utilize|in the realm of|when it comes to|plays a crucial role|plays a vital role|it is worth noting|needless to say|at the end of the day|in today's world|ever evolving|game changer|unlock the power|dive into|let's dive|haha|\blol\b/;
 
+
+// Split one long spoken sentence at commas into short sentences. Live model
+// wrote correct OS definitions over 24 words and course died 2026-12-15.
+function splitLong(text) {
+  return text.split(/(?<=[.!?])\s+/).map((sentence) => {
+    const cleanSentence = sentence.trim();
+    if (words(cleanSentence).length <= 24) return cleanSentence;
+    const end = /[.!?]$/.test(cleanSentence) ? cleanSentence.slice(-1) : ".";
+    const body = cleanSentence.replace(/[.!?]+$/, "");
+    const parts = body.split(/,\s+|;\s+|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+    const chunks = [];
+    let cur = "";
+    for (const part of parts) {
+      if (cur && words(cur + " " + part).length > 20) { chunks.push(cur); cur = part; }
+      else cur = cur ? cur + ", " + part : part;
+    }
+    if (cur) chunks.push(cur);
+    return chunks.map((c, i) => c.charAt(0).toUpperCase() + c.slice(1) + (i === chunks.length - 1 ? end : ".")).join(" ");
+  }).join(" ");
+}
+
 export function validateAnalysis(raw) {
   if (!raw || typeof raw !== "object") return null;
   const summary = clean(raw.summary, 500);
@@ -71,7 +92,7 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   const transcript = [];
   for (const line of raw.script.slice(0, minScript)) {
     const who = (line?.who === "Teacher") ? "Teacher" : line?.who === "Student" ? "Student" : null;
-    const text = clean(line?.text, 300);
+    const text = splitLong(clean(line?.text, 420));
     if (!who || text.length < 5) return fail("script_line");
     transcript.push({ who, text });
   }
