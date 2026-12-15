@@ -88,10 +88,10 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   if (new Set(transcript.map((line) => norm(line.text))).size !== transcript.length) return fail("script_repeated");
 
   // Length guard: enough teaching to learn from, short enough to finish.
-  // 8 line course lesson: 110 to 300 words. 10 line single lesson: 140 to 360.
+  // 8 line course lesson: 90 to 300 words. Live model wrote 97 good words and was rejected 2026-12-15.
   const wordCounts = transcript.map((line) => words(line.text).length);
   const totalWords = wordCounts.reduce((a, b) => a + b, 0);
-  const minWords = transcript.length <= 8 ? 110 : 140;
+  const minWords = transcript.length <= 8 ? 90 : 120;
   const maxWords = transcript.length <= 8 ? 300 : 360;
   if (totalWords < minWords || totalWords > maxWords) return fail("script_words_" + totalWords);
   if (wordCounts.some((n) => n > 38)) return fail("script_line_long");

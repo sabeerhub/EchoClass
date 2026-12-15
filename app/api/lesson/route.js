@@ -294,7 +294,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
     let lastContent = "", lastReason = "unknown";
     for (const attempt of attempts) {
       const userPrompt = attempt.label === "repair"
-        ? `Your previous JSON was invalid or incomplete (${lastReason}). Return complete valid JSON only, same exact shape as requested. ${repairHint} Keep every string short. Fix every missing field.\nOriginal request:\n${promptText}\nPrevious output excerpt:\n${lastContent.slice(0, 2500)}`
+        ? `Your previous JSON was invalid or incomplete (${lastReason}). Return complete valid JSON only, same exact shape as requested. ${repairHint} Keep every string short. Script total must be 150 to 220 words. Quiz explain at least 2 sentences, reteach at least 2 sentences and different. Fix every missing field.\nOriginal request:\n${promptText}\nPrevious output excerpt:\n${lastContent.slice(0, 2500)}`
         : promptText;
       const result = await callGroq(attempt.model, userPrompt, tokens);
       if (result.errorStatus === 429) {
