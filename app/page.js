@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { DEMO, DEMO_COURSE } from "./demo-course";
+import { amplifyReady, cloudConfirmSignUp, cloudCreateCourse, cloudCurrentUser, cloudListCourses, cloudSignIn, cloudSignOut, cloudSignUp } from "./amplify-client";
 
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
@@ -42,6 +43,7 @@ export default function Home() {
   const [showPw, setShowPw] = useState(false);
   const [authErrors, setAuthErrors] = useState({});
   const [forgotNote, setForgotNote] = useState("");
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [authed, setAuthed] = useState(false); // demo auth only, no password stored
   const [user, setUser] = useState(null); // {name, email} session, saved on this phone only
   const firstName = (user?.name || "").trim().split(/\s+/)[0] || "";
@@ -53,6 +55,7 @@ export default function Home() {
     try { localStorage.setItem("echoclass-session-v1", JSON.stringify(session)); } catch {}
   };
   const endSession = () => {
+    if (amplifyReady) cloudSignOut().catch(() => {});
     setUser(null); setAuthed(false);
     try { localStorage.removeItem("echoclass-session-v1"); } catch {}
   };
@@ -108,6 +111,20 @@ export default function Home() {
       const rawSession = localStorage.getItem("echoclass-session-v1");
       if (rawSession) { const session = JSON.parse(rawSession); if (session?.email) { setUser(session); setAuthed(true); } }
     } catch {}
+    if (amplifyReady) {
+      cloudCurrentUser().then(async (cloudUser) => {
+        if (!cloudUser) return;
+        setUser(cloudUser); setAuthed(true);
+        try {
+          const cloudCourses = await cloudListCourses();
+          if (cloudCourses?.length) setCourses((prev) => {
+            const merged = [...cloudCourses, ...prev.filter((c) => !cloudCourses.some((x) => x.id === c.id))];
+            try { localStorage.setItem("echoclass-courses-v1", JSON.stringify(merged)); } catch {}
+            return merged;
+          });
+        } catch {}
+      }).catch(() => {});
+    }
   }, []);
 
   const persist = (list) => {
@@ -491,6 +508,7 @@ export default function Home() {
       };
       const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
       persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
+      if (amplifyReady) cloudCreateCourse(record).catch(() => setStorageNote("Course saved on this phone. Cloud save failed this time, check connection and create again later."));
       openCourse(courseData);
     } finally {
       setCreating(false); setRetryWait(0); setCreateAttempt(0);
@@ -656,7 +674,7 @@ export default function Home() {
             <img className="auth-logo" src="/logo-icon.svg" alt="EchoClass logo" width="56" height="56" />
             <h1 className="auth-title">{view === "login" ? "Welcome back." : "Create your account."}</h1>
             <p className="lead-small">{view === "login" ? "Log in to create courses and open My courses." : "Start learning. Add your handout, master lesson by lesson."}</p>
-            <form className="auth-form" noValidate onSubmit={(e) => {
+            <form className="auth-form" noValidate onSubmit={async (e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
               const email = String(fd.get("email") || "").trim();
@@ -674,7 +692,37 @@ export default function Home() {
                 setTimeout(() => document.getElementById(firstBad)?.focus(), 0);
                 return;
               }
-              startSession(name || (user?.email === email ? user.name : ""), email);
+              const code = String(fd.get("code") || "").trim();
+              try {
+                if (amplifyReady && confirmEmail) {
+                  if (!code) { setAuthNote("Enter the email code we sent you."); return; }
+                  await cloudConfirmSignUp(confirmEmail, code);
+                  const signed = await cloudSignIn(confirmEmail, password);
+                  if (signed.nextStep !== "DONE") { setAuthNote("Account confirmed. Now log in."); setConfirmEmail(""); setView("login"); return; }
+                  startSession(signed.user.name || name, signed.user.email);
+                } else if (amplifyReady && view === "signup") {
+                  const result = await cloudSignUp(name, email, password);
+                  if (result.nextStep === "CONFIRM_SIGN_UP") {
+                    setConfirmEmail(email);
+                    setAuthNote("We sent a code to your email. Enter it below, keep your password filled, then tap Sign up again.");
+                    return;
+                  }
+                  const signed = await cloudSignIn(email, password);
+                  startSession(signed.user?.name || name, signed.user?.email || email);
+                } else if (amplifyReady && view === "login") {
+                  const signed = await cloudSignIn(email, password);
+                  if (signed.nextStep === "CONFIRM_SIGN_UP") { setConfirmEmail(email); setAuthNote("Confirm your email first. Enter the code, keep password filled, then tap Log in again."); return; }
+                  if (signed.nextStep !== "DONE") { setAuthNote("One more sign in step is needed: " + signed.nextStep); return; }
+                  startSession(signed.user.name || name, signed.user.email);
+                  try { const cloudCourses = await cloudListCourses(); if (cloudCourses?.length) persistCourses([...cloudCourses, ...courses.filter((c) => !cloudCourses.some((x) => x.id === c.id))]); } catch {}
+                } else {
+                  startSession(name || (user?.email === email ? user.name : ""), email);
+                }
+              } catch (err) {
+                setAuthNote(err?.message || "Sign in failed. Check email and password, then try again.");
+                return;
+              }
+              setConfirmEmail("");
               setNavOpen(false); setAuthNote(""); setForgotNote(""); setView("app"); window.scrollTo({ top: 0 });
             }}>
               {view === "signup" && (<><label htmlFor="auth-name">Name</label><input id="auth-name" name="name" type="text" autoComplete="name" placeholder="Your name" aria-invalid={!!authErrors.name} aria-describedby={authErrors.name ? "err-name" : undefined} />{authErrors.name && <p className="field-error" id="err-name" role="alert">{authErrors.name}</p>}</>)}
@@ -693,7 +741,8 @@ export default function Home() {
                 </div>
               )}
               {forgotNote && <p className="auth-note" role="status">{forgotNote}</p>}
-              <p className="muted auth-demo-note">Demo account for now. No password is stored.</p>
+              {confirmEmail && (<><label htmlFor="auth-code">Email code</label><input id="auth-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Code from your email" /></>)}
+              <p className="muted auth-demo-note">{amplifyReady ? "Real account. Courses save to your cloud account." : "Demo account for now. No password is stored."}</p>
               {authNote && <p className="form-error" role="status">{authNote}</p>}
               <button className="btn btn-big btn-full" type="submit">{view === "login" ? "Log in" : "Sign up"}</button>
             </form>

@@ -3,3 +3,5 @@ node_modules/
 public/tesseract/
 
 .env.production
+amplify_outputs.json
+.amplify
