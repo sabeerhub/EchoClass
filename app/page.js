@@ -437,7 +437,7 @@ export default function Home() {
     // Free-limit road: never make the student tap again. On 429 the app
     // counts down in the open and retries by itself; finished batches are
     // cached on the server, so a retry resumes instead of starting over.
-    const MAX_ATTEMPTS = 6;
+    const MAX_ATTEMPTS = 10;
     try {
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         if (createAbortRef.current) return;
@@ -470,7 +470,7 @@ export default function Home() {
             : data.error || "Course maker could not finish. Breathe, then tap Create course again.");
           return;
         }
-        const wait = Math.min(90, Math.max(5, Number(data.retryAfter) || 20));
+        const wait = Math.min(90, Math.max(30, Number(data.retryAfter) || 30));
         for (let left = wait; left > 0; left--) {
           if (createAbortRef.current) return;
           setRetryWait(left);

@@ -301,10 +301,10 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
         saw429 = true; lastReason = "upstream_429";
         retryAfterSeconds = Math.min(90, Math.max(10, result.retryAfter || 20));
         lastDiag = { status: 429, model: attempt.model, reason: "upstream" };
-        // Short in-request wait once; longer waits go to the client countdown
-        // so the request never hangs past the host timeout.
-        if (attempt.label === "primary" && retryAfterSeconds <= 8) await sleep(retryAfterSeconds * 1000);
-        continue;
+        // Stop at once on free limit. Repair and fallback retries burn more
+        // quota and made Sabeer course loop on 2026-12-15. Client countdown
+        // retries later and cached lessons resume.
+        return { reason: "upstream_429", diag: lastDiag };
       }
       if (!result.content) { lastReason = `upstream_${result.errorStatus}`; lastDiag = { status: result.errorStatus || 0, model: attempt.model, reason: "upstream" }; continue; }
       lastContent = result.content;
@@ -380,8 +380,8 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
       const batchKey = cacheKey + ":" + from + "-" + to;
       let batch = { value: cacheGet(batchCache, batchKey) };
       if (!batch.value) {
-        if (from > 1) await sleep(1500); // queue spacing between batches
-        batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 2800);
+        if (from > 1) await sleep(12000); // pace lessons under Groq free tokens per minute
+        batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 2200);
         if (batch.value) cacheSet(batchCache, batchKey, batch.value);
       }
       if (!batch.value) { batchOk = false; if (batch.diag) lastDiag = batch.diag; break; }
@@ -392,7 +392,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
     }
     if (batchOk && !finalQuiz) {
       const finalPrompt = `Make the final exam quiz for a ${lessonCount}-lesson course. Lessons: ${prevTitles.join(" | ")}. Return ONLY JSON {"finalQuiz": [{"q": "mixed retrieval question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part", "explain": "plain reason in 2 short sentences", "reteach": "simpler reteach with a different example"}]}. Exactly ${finalCount} questions mixed across all lessons, 3 options each, vary answer index, no all of the above, reteach different from explain.`;
-      const finalGen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
+      await sleep(12000); const finalGen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
       if (finalGen.value) finalQuiz = finalGen.value; else batchOk = false;
     }
     if (batchOk) {
