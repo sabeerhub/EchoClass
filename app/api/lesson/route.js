@@ -379,7 +379,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines, tota
       const step = body.step;
       const prev = Array.isArray(body.prevTitles) ? body.prevTitles.slice(0, 12).map((t) => clean(t, 120)).filter(Boolean) : [];
       if (step >= 1 && step <= lessonCount) {
-        const gen = await generateWithRepair(batchPrompt(step, step, prev), validateBatch(step, step), `Exactly 1 lesson, script 8 lines 150 to 220 words, Line 1 starts For example, line 6 contains exact words Common mistake:, line 7 starts Exam line:, quiz exactly 5 questions with explain and reteach 2 sentences each.`, 2200);
+        const gen = await generateWithRepair(batchPrompt(step, step, prev), (raw) => { const v = validateBatch(step, step)(raw); if (v && prev.some((t) => t.toLowerCase() === v.lessons[0].topic.toLowerCase())) return null; return v; }, `Exactly 1 lesson, script 8 lines 150 to 220 words, Line 1 starts For example, line 6 contains exact words Common mistake:, line 7 starts Exam line:, quiz exactly 5 questions with explain and reteach 2 sentences each.`, 2200);
         if (gen.value) return Response.json({ step, lessonCount, title: gen.value.title, analysis: gen.value.analysis, lesson: gen.value.lessons[0] });
         if (saw429) return Response.json({ error: "Course maker is resting (free limit). It will try again by itself.", code: gen.diag || lastDiag, retryAfter: retryAfterSeconds }, { status: 429 });
         return Response.json({ error: "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again.", code: gen.diag || lastDiag }, { status: 502 });
