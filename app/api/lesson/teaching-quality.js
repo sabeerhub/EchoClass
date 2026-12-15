@@ -127,7 +127,7 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   const teacherFirstTwo = transcript.filter((line) => line.who === "Teacher").slice(0, 2).map((line) => line.text).join(" ");
   if (!/(for example|example:|imagine|picture|think of|when you|in real life)/i.test(teacherFirstTwo)) return fail("no_example");
   // Name the common mistake or exam trap. Students lose marks there.
-  if (!/(common mistake|exam trap|trap that|trap steals|mistake:)/i.test(allText)) return fail("no_common_mistake");
+  if (!/(common mistake|exam trap|trap that|trap steals|mistake:|do not confuse|students often|wrong to say|not the same as)/i.test(allText)) return fail("no_common_mistake");
   // One clear exam line the student can write in the exam hall.
   if (!/exam line:/i.test(allText)) return fail("no_exam_line");
   // Close by making the student say it back, then quiz.

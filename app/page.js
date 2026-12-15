@@ -473,6 +473,8 @@ export default function Home() {
             done = true;
           } else if (res.status === 429 && attempt < 8) {
             if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return;
+          } else if (res.status === 502 && attempt < 4) {
+            if (!(await rest(20))) return;
           } else {
             setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
             return;
