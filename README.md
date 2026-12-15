@@ -77,11 +77,13 @@ Global standard, no AI-generated design. Reference-first, hand-built design syst
 ## Roadmap
 
 - [x] Name, logo, favicon, brand colours locked
-- [ ] Deploy live skeleton on AWS Amplify
-- [ ] Create lesson + player + quiz
-- [ ] Reteach loop + mastery score
-- [ ] Test with 10 real students, publish before/after results
-- [ ] Demo video and article
+- [x] Deploy live on AWS Amplify: https://main.dlf7jlmc7uyj5.amplifyapp.com
+- [x] Create lesson + player + quiz
+- [x] Reteach loop + mastery score
+- [x] Real login with email code and cloud saved courses
+- [x] Demo video: https://youtu.be/s1-twl7x5MM
+- [ ] Test with real students, publish before/after results
+- [ ] Final Builder Center article
 - [ ] Submit — 14 January 2027
 - [ ] After the hackathon: video and cartoon explanation for each lesson idea, beside the podcast voice
 
@@ -102,7 +104,7 @@ npm install
 npm run dev
 ```
 
-Environment variables will be documented in `.env.example` as the build lands. Never commit secrets.
+Server environment variables: GROQ_API_KEY, GROQ_MODEL, SPEECHIFY_API_KEY. Never commit secrets. Licence: MIT, see LICENSE.
 
 ---
 
