@@ -65,7 +65,7 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   const title = clean(raw.title, 120) || topic;
   if (!Array.isArray(raw.script) || raw.script.length < minScript) return null;
   const transcript = [];
-  for (const line of raw.script.slice(0, 12)) {
+  for (const line of raw.script.slice(0, minScript)) {
     const who = (line?.who === "Teacher") ? "Teacher" : line?.who === "Student" ? "Student" : null;
     const text = clean(line?.text, 300);
     if (!who || text.length < 5) return null;
@@ -115,7 +115,11 @@ export function validateLesson(raw, topic, course, level, sourceKind, minScript 
   const keyPoints = raw.keyPoints.slice(0, 6).map((k) => clean(k, 220)).filter(Boolean);
   if (keyPoints.length < 2) return null;
   if (new Set(keyPoints.map(norm)).size !== keyPoints.length) return null;
-  if (!keyPoints.some((k) => /^exam line:/i.test(k))) return null;
+  if (!keyPoints.some((k) => /^exam line:/i.test(k))) {
+    const examSentence = allText.match(/exam line:[^.!?]+[.!?]?/i)?.[0];
+    if (!examSentence) return null;
+    keyPoints[keyPoints.length - 1] = clean(examSentence, 220);
+  }
 
   const quiz = validateQuizList(raw.quiz, 5);
   if (!quiz) return null;

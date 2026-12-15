@@ -359,7 +359,7 @@ Return ONLY JSON:
   "lessons": [{"title": "short title", "idea": "the one idea, plain words", "script": [{"who": "Teacher or Student", "text": "one or two short sentences"}], "chapters": [{"line": 0, "title": "chapter"}], "keyPoints": ["short point"], "quiz": [{"q": "retrieval question", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]}]${to === lessonCount ? `,
   "finalQuiz": [{"q": "mixed retrieval question from any lesson in the course", "options": ["a","b","c"], "answer": 0, "weak": "weak part", "explain": "plain reason", "reteach": "simpler reteach"}]` : ""}
 }
-Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.`;
+Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines, total script 150 to 220 words in this voice pattern: Teacher, Student, Teacher, Teacher, Student, Teacher, Teacher, Teacher. Line jobs: 1 Teacher real life example first, starting For example, 2 Student confusion question, 3 Teacher plain meaning of the one concept, 4 Teacher how it works step by step in the same example, 5 Student checking question, 6 Teacher answer plus common mistake, 7 Teacher Exam line: sentence, 8 Teacher say it back then quiz. Each chapters 2. Each keyPoints exactly 3. Each quiz exactly 5, 3 options, vary answer index.`;
     const validateBatch = (from, to) => (raw) => {
       if (!raw || !Array.isArray(raw.lessons) || raw.lessons.length < to - from + 1) return null;
       const lessons = [];
@@ -368,7 +368,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines in th
         if (!lesson) return null;
         lessons.push(lesson);
       }
-      if (from === 1 && sourceText && !validateAnalysis(raw.analysis)) return null;
+      if (from === 1 && (sourceKind === "PDF" || sourceKind === "PPTX" || sourceKind === "DOCX") && !validateAnalysis(raw.analysis)) return null;
       return { title: clean(raw.title, 140), analysis: raw.analysis, lessons, rawLessons: raw.lessons.slice(0, to - from + 1), finalQuiz: raw.finalQuiz };
     };
     let title = "", analysis, finalQuiz, prevTitles = [];
