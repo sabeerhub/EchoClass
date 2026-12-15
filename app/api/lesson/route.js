@@ -371,6 +371,27 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines, tota
       if (from === 1 && (sourceKind === "PDF" || sourceKind === "PPTX" || sourceKind === "DOCX") && !validateAnalysis(raw.analysis)) return null;
       return { title: clean(raw.title, 140), analysis: raw.analysis, lessons, rawLessons: raw.lessons.slice(0, to - from + 1), finalQuiz: raw.finalQuiz };
     };
+
+    // Lesson by lesson road: client asks for one step per request so no
+    // request hits host timeout or burns the whole free limit at once.
+    // step 1..lessonCount makes that lesson, step lessonCount+1 makes final quiz.
+    if (Number.isInteger(body?.step)) {
+      const step = body.step;
+      const prev = Array.isArray(body.prevTitles) ? body.prevTitles.slice(0, 12).map((t) => clean(t, 120)).filter(Boolean) : [];
+      if (step >= 1 && step <= lessonCount) {
+        const gen = await generateWithRepair(batchPrompt(step, step, prev), validateBatch(step, step), `Exactly 1 lesson, script 8 lines 150 to 220 words, For example first, common mistake named, Exam line: present, quiz 5 with explain and reteach 2 sentences each.`, 2200);
+        if (gen.value) return Response.json({ step, lessonCount, title: gen.value.title, analysis: gen.value.analysis, lesson: gen.value.lessons[0] });
+        if (saw429) return Response.json({ error: "Course maker is resting (free limit). It will try again by itself.", code: gen.diag || lastDiag, retryAfter: retryAfterSeconds }, { status: 429 });
+        return Response.json({ error: "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again.", code: gen.diag || lastDiag }, { status: 502 });
+      }
+      if (step === lessonCount + 1) {
+        const finalPrompt = `Make the final exam quiz for a ${lessonCount}-lesson course. Lessons: ${prev.join(" | ")}. Return ONLY JSON {"finalQuiz": [{"q": "mixed retrieval question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part", "explain": "plain reason in 2 short sentences", "reteach": "simpler reteach with a different example"}]}. Exactly ${finalCount} questions mixed across all lessons, 3 options each, vary answer index, no all of the above, reteach different from explain.`;
+        const gen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
+        if (gen.value) return Response.json({ step, lessonCount, finalQuiz: gen.value });
+        if (saw429) return Response.json({ error: "Course maker is resting (free limit). It will try again by itself.", code: gen.diag || lastDiag, retryAfter: retryAfterSeconds }, { status: 429 });
+        return Response.json({ error: "Course maker could not finish a clear course this time, so we did not save it. Tap Create course again.", code: gen.diag || lastDiag }, { status: 502 });
+      }
+    }
     let title = "", analysis, finalQuiz, prevTitles = [];
     const rawLessons = [];
     let batchOk = true;

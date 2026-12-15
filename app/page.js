@@ -427,57 +427,69 @@ export default function Home() {
     if (!sourceText && !form.course.trim()) { setFormError("Add your handout first: PDF, PPTX, DOCX, or photo. No handout? Type your course name below. Topic is optional."); return; }
     if (sourceText && sourceText.length < 40) { setFormError("That handout text is too short. Add more text, or type your course name below."); return; }
     setFormError(""); setCreating(true); createAbortRef.current = false;
-    const payload = JSON.stringify({
+    const basePayload = {
       mode: "course",
       topic: form.topic.trim(),
       course: form.course.trim(),
       level: form.level,
       ...(sourceText ? { sourceText: sourceText.slice(0, 30000), sourceKind: handout.kind, sourceName: handout.name, sourcePages: handout.pages || 0 } : {}),
-    });
-    // Free-limit road: never make the student tap again. On 429 the app
-    // counts down in the open and retries by itself; finished batches are
-    // cached on the server, so a retry resumes instead of starting over.
-    const MAX_ATTEMPTS = 10;
-    try {
-      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        if (createAbortRef.current) return;
-        setCreateAttempt(attempt);
-        let res, data;
-        try {
-          res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload });
-          data = await res.json().catch(() => ({}));
-        } catch {
-          if (attempt >= 3) { setFormError("No connection to the course maker. Check your data, then tap Create course again."); return; }
-          data = { retryAfter: 5 }; res = { ok: false, status: 429 };
-        }
-        if (res.ok && data.course) {
-          const stamp = Date.now();
-          const courseData = {
-            ...data.course,
-            id: "course-" + stamp,
-            demo: false,
-            lessons: data.course.lessons.map((l, i) => ({ ...l, id: "course-" + stamp + "-lesson-" + (i + 1) })),
-          };
-          const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
-          persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
-          openCourse(courseData);
-          return;
-        }
-        const rateLimited = res.status === 429;
-        if (!rateLimited || attempt === MAX_ATTEMPTS) {
-          setFormError(rateLimited
-            ? "Course maker rested and tried again by itself, but the free limit is still full. Your handout is safe here. Tap Create course in a few minutes and it will resume."
-            : data.error || "Course maker could not finish. Breathe, then tap Create course again.");
-          return;
-        }
-        const wait = Math.min(90, Math.max(30, Number(data.retryAfter) || 30));
-        for (let left = wait; left > 0; left--) {
-          if (createAbortRef.current) return;
-          setRetryWait(left);
-          await new Promise((r) => setTimeout(r, 1000));
-        }
-        setRetryWait(0);
+    };
+    const lessonCount = !sourceText ? 12 : sourceText.length > 12000 || (handout.pages || 0) > 12 ? 12 : sourceText.length > 4000 || (handout.pages || 0) > 3 ? 6 : 3;
+    const rest = async (seconds) => {
+      for (let left = seconds; left > 0; left--) {
+        if (createAbortRef.current) return false;
+        setRetryWait(left);
+        await new Promise((r) => setTimeout(r, 1000));
       }
+      setRetryWait(0);
+      return true;
+    };
+    try {
+      const lessons = [];
+      let title = form.course.trim() || "My handout course";
+      let analysis;
+      let finalQuiz = null;
+      for (let step = 1; step <= lessonCount + 1; step++) {
+        let done = false;
+        for (let attempt = 1; attempt <= 8 && !done; attempt++) {
+          if (createAbortRef.current) return;
+          setCreateAttempt(step);
+          let res, data;
+          try {
+            res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, step, prevTitles: lessons.map((l) => l.topic) }) });
+            data = await res.json().catch(() => ({}));
+          } catch {
+            if (attempt >= 3) { setFormError("No connection to the course maker. Check your data, then tap Create course again."); return; }
+            if (!(await rest(10))) return;
+            continue;
+          }
+          if (res.ok && step <= lessonCount && data.lesson) {
+            if (step === 1 && data.title) title = data.title;
+            if (step === 1 && data.analysis) analysis = data.analysis;
+            lessons.push(data.lesson);
+            done = true;
+          } else if (res.ok && step === lessonCount + 1 && data.finalQuiz) {
+            finalQuiz = data.finalQuiz;
+            done = true;
+          } else if (res.status === 429 && attempt < 8) {
+            if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return;
+          } else {
+            setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
+            return;
+          }
+        }
+        if (!done) { setFormError("Course maker rested and tried again by itself, but the free limit is still full. Your handout is safe here. Tap Create course in a few minutes and it will resume."); return; }
+        if (step <= lessonCount) { if (!(await rest(15))) return; }
+      }
+      const stamp = Date.now();
+      const courseData = {
+        title, course: form.course.trim() || title, level: form.level, finalQuiz, ...(analysis ? { analysis } : {}),
+        id: "course-" + stamp, demo: false,
+        lessons: lessons.map((l, i) => ({ ...l, id: "course-" + stamp + "-lesson-" + (i + 1) })),
+      };
+      const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
+      persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
+      openCourse(courseData);
     } finally {
       setCreating(false); setRetryWait(0); setCreateAttempt(0);
     }
@@ -888,7 +900,7 @@ export default function Home() {
               <>
                 <p className="muted create-note" role="status" aria-live="polite">
                   {retryWait > 0
-                    ? `Course maker is resting (free limit). Trying again by itself in ${retryWait} seconds. Keep this page open, no need to tap.`
+                    ? `Making your course lesson by lesson. Resting ${retryWait} seconds to respect the free limit. Keep this page open, no need to tap.`
                     : createAttempt > 1
                       ? "Trying again now. Finished lessons are saved, so it resumes where it stopped."
                       : "Your lessons are being made in small batches. A full course can take a minute. Breathe, keep this page open."}
