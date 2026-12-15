@@ -1,6 +1,6 @@
 // EchoClass lesson maker. Server only: the Groq key never reaches the browser.
 export const runtime = "nodejs";
-import { clean, validateAnalysis, validateLesson, validateQuizList } from "./teaching-quality.js";
+import { clean, getLastValidationReason, validateAnalysis, validateLesson, validateQuizList } from "./teaching-quality.js";
 
 
 const LEVELS = ["Simple", "Exam", "Deep"];
@@ -317,7 +317,7 @@ Facts must be correct. If the topic is unclear, teach the most common school mea
       }
       const value = validate(parsed);
       if (value) return { value };
-      lastReason = result.finishReason === "length" ? "truncated" : "validation";
+      lastReason = result.finishReason === "length" ? "truncated" : "validation_" + (getLastValidationReason() || "unknown");
       lastDiag = { status: 200, model: attempt.model, reason: lastReason };
       console.error("echoclass_generation_invalid", { attempt: attempt.label, model: attempt.model, mode, reason: lastReason, lessonCount });
     }
@@ -380,7 +380,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines, tota
       const batchKey = cacheKey + ":" + from + "-" + to;
       let batch = { value: cacheGet(batchCache, batchKey) };
       if (!batch.value) {
-        if (from > 1) await sleep(12000); // pace lessons under Groq free tokens per minute
+        if (from > 1) await sleep(6000); // pace lessons under Groq free tokens per minute
         batch = await generateWithRepair(batchPrompt(from, to, prevTitles), validateBatch(from, to), hint, 2200);
         if (batch.value) cacheSet(batchCache, batchKey, batch.value);
       }
@@ -392,7 +392,7 @@ Rules: lessons exactly ${to - from + 1}. Each script exactly 8 short lines, tota
     }
     if (batchOk && !finalQuiz) {
       const finalPrompt = `Make the final exam quiz for a ${lessonCount}-lesson course. Lessons: ${prevTitles.join(" | ")}. Return ONLY JSON {"finalQuiz": [{"q": "mixed retrieval question", "options": ["a", "b", "c"], "answer": 0, "weak": "weak part", "explain": "plain reason in 2 short sentences", "reteach": "simpler reteach with a different example"}]}. Exactly ${finalCount} questions mixed across all lessons, 3 options each, vary answer index, no all of the above, reteach different from explain.`;
-      await sleep(12000); const finalGen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
+      await sleep(6000); const finalGen = await generateWithRepair(finalPrompt, (raw) => validateQuizList(raw?.finalQuiz, finalCount) ? raw.finalQuiz : null, `Exactly ${finalCount} finalQuiz questions, each with q, 3 options, answer, weak, explain, reteach.`, 2400);
       if (finalGen.value) finalQuiz = finalGen.value; else batchOk = false;
     }
     if (batchOk) {
