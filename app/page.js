@@ -474,14 +474,14 @@ export default function Home() {
           } else if (res.status === 429 && attempt < 8) {
             if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return;
           } else if (res.status === 502 && attempt < 4) {
-            if (!(await rest(20))) return;
+            if (!(await rest(8))) return;
           } else {
             setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
             return;
           }
         }
         if (!done) { setFormError("Course maker rested and tried again by itself, but the free limit is still full. Your handout is safe here. Tap Create course in a few minutes and it will resume."); return; }
-        if (step <= lessonCount) { if (!(await rest(15))) return; }
+        if (step <= lessonCount) { if (!(await rest(6))) return; }
       }
       const stamp = Date.now();
       const courseData = {
@@ -902,10 +902,10 @@ export default function Home() {
               <>
                 <p className="muted create-note" role="status" aria-live="polite">
                   {retryWait > 0
-                    ? `Making your course lesson by lesson. Resting ${retryWait} seconds to respect the free limit. Keep this page open, no need to tap.`
+                    ? `Lesson ${Math.max(1, createAttempt)} done or resting. Next lesson in ${retryWait} seconds. Keep this page open, no need to tap.`
                     : createAttempt > 1
                       ? "Trying again now. Finished lessons are saved, so it resumes where it stopped."
-                      : "Your lessons are being made in small batches. A full course can take a minute. Breathe, keep this page open."}
+                      : `Making Lesson ${Math.max(1, createAttempt)} now. Keep this page open.`}
                 </p>
                 <button type="button" className="btn btn-ghost btn-small create-stop" onClick={() => { createAbortRef.current = true; setCreating(false); setRetryWait(0); }}>Stop</button>
               </>
