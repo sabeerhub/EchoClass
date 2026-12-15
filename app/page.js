@@ -1300,7 +1300,7 @@ export default function Home() {
       )}
       </div>
 
-      <footer>
+      {view === "home" && (<footer>
         <div className="footer-grid">
           <div className="footer-col footer-about">
             <div className="footer-brand"><img src="/logo-icon.svg" alt="" width="30" height="30" /><span>EchoClass</span></div>
@@ -1322,7 +1322,7 @@ export default function Home() {
           </nav>
         </div>
         <p className="footer-note">Honest demo: no fake users, no fake numbers. Real browser voices, sound changes by device. AI can make mistakes, check against your handout.</p>
-      </footer>
+      </footer>)}
     </main>
   );
 }
