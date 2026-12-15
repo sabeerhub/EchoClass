@@ -6,7 +6,7 @@ frontend:
         - npm ci
     build:
       commands:
-        - env | grep -E '^(GROQ_API_KEY|GROQ_MODEL)=' >> .env.production || true
+        - env | grep -E '^(GROQ_API_KEY|GROQ_MODEL|SPEECHIFY_API_KEY)=' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next
