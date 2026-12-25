@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { DEMO, DEMO_COURSE } from "./demo-course";
-import { amplifyReady, cloudConfirmSignUp, cloudCreateCourse, cloudCurrentUser, cloudListCourses, cloudSignIn, cloudSignOut, cloudSignUp } from "./amplify-client";
+import { amplifyReady, cloudConfirmSignUp, cloudCreateCourse, cloudCurrentUser, cloudDeleteCourse, cloudListCourses, cloudSignIn, cloudSignOut, cloudSignUp, cloudUpdateCourse } from "./amplify-client";
 
 /* EchoClass: white minimalist Apple design, orange #FF6B00, black, white.
    References: Apple Podcasts (artwork, chapters, transcript), Duolingo
@@ -87,6 +87,10 @@ export default function Home() {
   const [retryWait, setRetryWait] = useState(0); // seconds until auto-retry
   const [createAttempt, setCreateAttempt] = useState(0);
   const createAbortRef = useRef(false);
+  // Lesson 1 first: later lessons prepare paced in the background while
+  // the student learns. prep = {courseId, step, wait, failed} or null.
+  const [prep, setPrep] = useState(null);
+  const prepCancelRef = useRef({}); // courseId -> true stops its loop
   const [storageNote, setStorageNote] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
@@ -118,7 +122,7 @@ export default function Home() {
         try {
           const cloudCourses = await cloudListCourses();
           if (cloudCourses?.length) setCourses((prev) => {
-            const merged = [...cloudCourses, ...prev.filter((c) => !cloudCourses.some((x) => x.id === c.id))];
+            const merged = mergeCourseRecords(cloudCourses, prev);
             try { localStorage.setItem("echoclass-courses-v1", JSON.stringify(merged)); } catch {}
             return merged;
           });
@@ -127,6 +131,17 @@ export default function Home() {
     }
   }, []);
 
+  // Cloud and phone copies of one course: keep the copy with more
+  // finished lessons, so preparing work is never lost on a refresh.
+  const mergeCourseRecords = (cloud, local) => {
+    const byId = new Map();
+    for (const record of [...local, ...cloud]) {
+      const old = byId.get(record.id);
+      const score = (r) => (r.courseData?.lessons?.length || 0) * 2 + (r.courseData?.finalQuiz?.length ? 1 : 0);
+      if (!old || score(record) >= score(old)) byId.set(record.id, { ...old, ...record, cloudId: record.cloudId || old?.cloudId });
+    }
+    return [...byId.values()];
+  };
   const persist = (list) => {
     setSaved(list);
     try { localStorage.setItem("echoclass-lessons-v1", JSON.stringify(list)); } catch {}
@@ -146,7 +161,9 @@ export default function Home() {
   // lesson, only when every weak part has been fixed after reteach.
   const lessonMastered = (course, lessonId) => courseProgress(course).completed?.[lessonId]?.mastery === 100;
   const masteredCount = (course) => course.lessons.filter((l) => lessonMastered(course, l.id)).length;
+  const targetLessons = (course) => course?.targetLessons || course?.lessons?.length || 0;
   const lessonUnlocked = (course, index) => {
+    if (index >= course.lessons.length) return false; // still preparing
     if (index === 0) return true;
     return lessonMastered(course, course.lessons[index - 1].id);
   };
@@ -437,6 +454,124 @@ export default function Home() {
     }
   };
 
+  // Save one course record to this phone, replacing any older copy.
+  // Reads storage fresh so the background loop never uses a stale list.
+  const upsertCourseRecord = (record) => {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem("echoclass-courses-v1") || "[]"); } catch {}
+    const next = [record, ...list.filter((c) => c.id !== record.id)];
+    persistCourses(next);
+    setActiveCourse((prev) => (prev?.id === record.id ? record.courseData : prev));
+    return record;
+  };
+
+  const syncCourseCloud = async (record) => {
+    if (!amplifyReady) return record;
+    try {
+      if (record.cloudId) {
+        await cloudUpdateCourse(record.cloudId, record);
+      } else {
+        const created = await cloudCreateCourse(record);
+        if (created?.id) {
+          record = { ...record, cloudId: created.id };
+          upsertCourseRecord(record);
+        }
+      }
+    } catch {
+      setStorageNote("Course saved on this phone. Cloud save failed this time, check your connection.");
+    }
+    return record;
+  };
+
+  // One generation step (one lesson, or the final quiz) with patient
+  // retries on the free limit. rest(seconds) shows the countdown and
+  // returns false when the student stopped or deleted the course.
+  const fetchCourseStep = async (basePayload, step, prevTitles, rest) => {
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      let res, data;
+      try {
+        res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, step, prevTitles }) });
+        data = await res.json().catch(() => ({}));
+      } catch {
+        if (attempt >= 3) return { error: "No connection to the course maker. Check your data, then tap Continue making." };
+        if (!(await rest(10))) return { stopped: true };
+        continue;
+      }
+      if (res.ok && data.lesson) return { lesson: data.lesson, title: data.title, analysis: data.analysis };
+      if (res.ok && data.finalQuiz) return { finalQuiz: data.finalQuiz };
+      if (res.status === 429 && attempt < 8) {
+        if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return { stopped: true };
+      } else if (res.status === 502 && attempt < 4) {
+        if (!(await rest(8))) return { stopped: true };
+      } else {
+        return { error: data.error || "Course maker could not finish this lesson. Tap Continue making to resume." };
+      }
+    }
+    return { error: "The free limit is still full. Finished lessons are saved. Tap Continue making in a few minutes." };
+  };
+
+  // Prepare the remaining lessons one by one, paced under the free
+  // limit (about 8,000 tokens a minute), while the student learns
+  // Lesson 1. Every finished lesson is saved at once, phone and cloud.
+  const prepareRest = async (record) => {
+    const courseId = record.id;
+    prepCancelRef.current[courseId] = false;
+    const cancelled = () => prepCancelRef.current[courseId];
+    const rest = async (seconds, step) => {
+      for (let left = seconds; left > 0; left--) {
+        if (cancelled()) return false;
+        setPrep({ courseId, step, wait: left, failed: false });
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      return !cancelled();
+    };
+    let current = record;
+    const target = targetLessons(current.courseData);
+    for (let step = current.courseData.lessons.length + 1; step <= target + 1; step++) {
+      if (cancelled()) { setPrep(null); return; }
+      setPrep({ courseId, step, wait: 0, failed: false });
+      // Pace: rest before each new lesson so a big course stays under
+      // the free per-minute limit instead of hitting it mid-course.
+      if (!(await rest(20, step))) { setPrep(null); return; }
+      setPrep({ courseId, step, wait: 0, failed: false });
+      const result = await fetchCourseStep(
+        current.courseData.generation, step,
+        current.courseData.lessons.map((l) => l.topic),
+        (seconds) => rest(seconds, step),
+      );
+      if (result.stopped || cancelled()) { setPrep(null); return; }
+      if (result.error) {
+        const failedData = { ...current.courseData, preparing: false, prepFailed: true };
+        current = upsertCourseRecord({ ...current, courseData: failedData });
+        current = await syncCourseCloud(current);
+        setPrep({ courseId, step, wait: 0, failed: true, error: result.error });
+        return;
+      }
+      const lessons = result.lesson
+        ? [...current.courseData.lessons, { ...result.lesson, id: courseId + "-lesson-" + step }]
+        : current.courseData.lessons;
+      const finished = step === target + 1;
+      const nextData = {
+        ...current.courseData,
+        lessons,
+        finalQuiz: result.finalQuiz || current.courseData.finalQuiz || null,
+        preparing: !finished,
+        prepFailed: false,
+      };
+      if (finished) delete nextData.generation; // handout words no longer needed
+      current = upsertCourseRecord({ ...current, courseData: nextData });
+      current = await syncCourseCloud(current);
+    }
+    setPrep(null);
+  };
+
+  const continuePreparing = (course) => {
+    const record = courses.find((c) => c.id === course.id);
+    if (!record?.courseData?.generation) return;
+    const resumed = upsertCourseRecord({ ...record, courseData: { ...record.courseData, preparing: true, prepFailed: false } });
+    prepareRest(resumed).catch(() => setPrep({ courseId: course.id, step: 0, wait: 0, failed: true, error: "Course maker stopped. Tap Continue making to resume." }));
+  };
+
   const createLesson = async (e) => {
     e.preventDefault();
     if (creating || reading) return;
@@ -462,54 +597,28 @@ export default function Home() {
       return true;
     };
     try {
-      const lessons = [];
-      let title = form.course.trim() || "My handout course";
-      let analysis;
-      let finalQuiz = null;
-      for (let step = 1; step <= lessonCount + 1; step++) {
-        let done = false;
-        for (let attempt = 1; attempt <= 8 && !done; attempt++) {
-          if (createAbortRef.current) return;
-          setCreateAttempt(step);
-          let res, data;
-          try {
-            res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, step, prevTitles: lessons.map((l) => l.topic) }) });
-            data = await res.json().catch(() => ({}));
-          } catch {
-            if (attempt >= 3) { setFormError("No connection to the course maker. Check your data, then tap Create course again."); return; }
-            if (!(await rest(10))) return;
-            continue;
-          }
-          if (res.ok && step <= lessonCount && data.lesson) {
-            if (step === 1 && data.title) title = data.title;
-            if (step === 1 && data.analysis) analysis = data.analysis;
-            lessons.push(data.lesson);
-            done = true;
-          } else if (res.ok && step === lessonCount + 1 && data.finalQuiz) {
-            finalQuiz = data.finalQuiz;
-            done = true;
-          } else if (res.status === 429 && attempt < 8) {
-            if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return;
-          } else if (res.status === 502 && attempt < 4) {
-            if (!(await rest(8))) return;
-          } else {
-            setFormError(data.error || "Course maker could not finish. Breathe, then tap Create course again.");
-            return;
-          }
-        }
-        if (!done) { setFormError("Course maker rested and tried again by itself, but the free limit is still full. Your handout is safe here. Tap Create course in a few minutes and it will resume."); return; }
-        if (step <= lessonCount) { if (!(await rest(6))) return; }
-      }
+      // Lesson 1 first: make only Lesson 1, open it at once, and let
+      // the rest prepare paced in the background while you learn.
+      setCreateAttempt(1);
+      const first = await fetchCourseStep(basePayload, 1, [], rest);
+      if (first.stopped || createAbortRef.current) return;
+      if (first.error || !first.lesson) { setFormError(first.error || "Course maker could not finish. Breathe, then tap Create course again."); return; }
       const stamp = Date.now();
+      const title = first.title || form.course.trim() || "My handout course";
       const courseData = {
-        title, course: form.course.trim() || title, level: form.level, finalQuiz, ...(analysis ? { analysis } : {}),
+        title, course: form.course.trim() || title, level: form.level,
         id: "course-" + stamp, demo: false,
-        lessons: lessons.map((l, i) => ({ ...l, id: "course-" + stamp + "-lesson-" + (i + 1) })),
+        targetLessons: lessonCount, preparing: true, prepFailed: false,
+        generation: basePayload,
+        finalQuiz: null,
+        ...(first.analysis ? { analysis: first.analysis } : {}),
+        lessons: [{ ...first.lesson, id: "course-" + stamp + "-lesson-1" }],
       };
-      const record = { id: courseData.id, title: courseData.title, course: courseData.course, level: courseData.level, createdAt: Date.now(), courseData };
-      persistCourses([record, ...courses.filter((c) => c.id !== record.id)]);
-      if (amplifyReady) cloudCreateCourse(record).catch(() => setStorageNote("Course saved on this phone. Cloud save failed this time, check connection and create again later."));
-      openCourse(courseData);
+      let record = { id: courseData.id, title, course: courseData.course, level: form.level, createdAt: stamp, courseData };
+      record = upsertCourseRecord(record);
+      record = await syncCourseCloud(record);
+      openCourse(record.courseData);
+      prepareRest(record).catch(() => setPrep({ courseId: record.id, step: 2, wait: 0, failed: true, error: "Course maker stopped. Tap Continue making to resume." }));
     } finally {
       setCreating(false); setRetryWait(0); setCreateAttempt(0);
     }
@@ -568,6 +677,7 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   };
   const startFinalQuiz = () => {
+    if (!activeCourse.finalQuiz?.length) return; // still preparing
     stopVoice();
     setQuizContext("final");
     setLesson({
@@ -714,7 +824,7 @@ export default function Home() {
                   if (signed.nextStep === "CONFIRM_SIGN_UP") { setConfirmEmail(email); setAuthNote("Confirm your email first. Enter the code, keep password filled, then tap Log in again."); return; }
                   if (signed.nextStep !== "DONE") { setAuthNote("One more sign in step is needed: " + signed.nextStep); return; }
                   startSession(signed.user.name || name, signed.user.email);
-                  try { const cloudCourses = await cloudListCourses(); if (cloudCourses?.length) persistCourses([...cloudCourses, ...courses.filter((c) => !cloudCourses.some((x) => x.id === c.id))]); } catch {}
+                  try { const cloudCourses = await cloudListCourses(); if (cloudCourses?.length) persistCourses(mergeCourseRecords(cloudCourses, courses)); } catch {}
                 } else {
                   startSession(name || (user?.email === email ? user.name : ""), email);
                 }
@@ -816,7 +926,7 @@ export default function Home() {
             <div className="faq-list">
               {[
                 ["Is the demo free?", "Yes. The Photosynthesis demo course, 3 lessons and final exam quiz, is free to try here, no account needed."],
-                ["Do I need an account?", "The demo course is open to everyone. Create course and My courses need log in or sign up first. Accounts are demo for now and no password is stored. Lessons you make are saved on this phone only."],
+                ["Do I need an account?", "The demo course is open to everyone. Create course and My courses need log in or sign up first. Your account is real, with an email code. Courses you make are saved to your account, so they are here when you log in again."],
                 ["Can the lesson make a mistake?", "Yes. AI can make mistakes. Always check the lesson against your handout, and tell your lecturer if something does not match."],
                 ["What happens when I am not yet correct?", "No shame. EchoClass marks that part as weak, reteaches only that part in simpler words, then asks you again gently until you reach 100% mastery. Only then does the next lesson open."],
               ].map(([q,a])=>(
@@ -951,10 +1061,8 @@ export default function Home() {
               <>
                 <p className="muted create-note" role="status" aria-live="polite">
                   {retryWait > 0
-                    ? `Lesson ${Math.max(1, createAttempt)} done or resting. Next lesson in ${retryWait} seconds. Keep this page open, no need to tap.`
-                    : createAttempt > 1
-                      ? "Trying again now. Finished lessons are saved, so it resumes where it stopped."
-                      : `Making Lesson ${Math.max(1, createAttempt)} now. Keep this page open.`}
+                    ? `Course maker is resting on the free limit. Lesson 1 tries again in ${retryWait} seconds by itself, no need to tap.`
+                    : "Making Lesson 1 now. It opens first, and the rest prepare while you learn."}
                 </p>
                 <button type="button" className="btn btn-ghost btn-small create-stop" onClick={() => { createAbortRef.current = true; setCreating(false); setRetryWait(0); }}>Stop</button>
               </>
@@ -971,14 +1079,17 @@ export default function Home() {
                   <img src="/logo-icon.svg" alt="" width="52" height="52" />
                   <div className="lesson-meta">
                     <h3>{c.title}</h3>
-                    <p>{c.course} · {c.level} · {masteredCount(c.courseData)} of {c.courseData.lessons.length} lessons done</p>
+                    <p>{c.course} · {c.level} · {masteredCount(c.courseData)} of {targetLessons(c.courseData)} lessons done{c.courseData.preparing ? " · preparing" : c.courseData.prepFailed ? " · tap Open to continue making" : ""}</p>
                   </div>
                   <button className="btn btn-small" onClick={() => openCourse(c.courseData)}>Open</button>
                   <button className="btn btn-ghost btn-small" aria-label={confirmDeleteId === c.id ? `Confirm delete course ${c.title}` : `Delete course ${c.title}`}
                     onClick={() => {
                       if (confirmDeleteId !== c.id) { setConfirmDeleteId(c.id); return; }
                       setConfirmDeleteId(null);
+                      prepCancelRef.current[c.id] = true;
+                      if (prep?.courseId === c.id) setPrep(null);
                       persistCourses(courses.filter((x) => x.id !== c.id));
+                      if (amplifyReady && c.cloudId) cloudDeleteCourse(c.cloudId).catch(() => {});
                       const nextProgress = { ...progress }; delete nextProgress[c.id]; persistProgress(nextProgress);
                     }}>{confirmDeleteId === c.id ? "Tap again to delete" : "Delete"}</button>
                 </article>
@@ -986,8 +1097,8 @@ export default function Home() {
             </div>
             <p className="muted lessons-note">
               {courses.filter((c) => !c.courseData?.demo && c.id !== DEMO_COURSE.id).length === 0
-                ? "No course created yet. Add a handout and your course will live here, saved on this phone."
-                : "Courses and progress are saved on this phone. Close the app, come back, resume where you stopped."}
+                ? "No course created yet. Add a handout and your course will live here, saved to your account."
+                : "Courses are saved to your account. Close the app, come back, resume where you stopped."}
             </p>
           </section>
           </aside>
@@ -997,7 +1108,10 @@ export default function Home() {
 
       {view === "course" && (() => {
         const doneCount = masteredCount(activeCourse);
-        const allDone = doneCount === activeCourse.lessons.length;
+        const target = targetLessons(activeCourse);
+        const allDone = doneCount === target && Boolean(activeCourse.finalQuiz?.length);
+        const prepHere = prep?.courseId === activeCourse.id ? prep : null;
+        const needsContinue = Boolean(activeCourse.generation) && !prepHere && (activeCourse.preparing || activeCourse.prepFailed);
         const nextIndex = activeCourse.lessons.findIndex((l) => !lessonMastered(activeCourse, l.id));
         return (
           <section className="wrap course-shell" aria-label="Course map">
@@ -1007,11 +1121,25 @@ export default function Home() {
             <p className="eyebrow">{activeCourse.course} · {activeCourse.level}{activeCourse.demo ? " · Demo course" : ""}</p>
             <h1 className="course-title">{activeCourse.title}</h1>
             <p className="lead-small">One small lesson at a time. Reach 100% mastery, fixing weak parts gently, and the next lesson opens.</p>
-            <div className="course-progress" role="progressbar" aria-label={`${doneCount} of ${activeCourse.lessons.length} lessons done`}
-              aria-valuemin="0" aria-valuemax={activeCourse.lessons.length} aria-valuenow={doneCount}>
-              <div className="course-progress-fill" style={{ width: (doneCount / activeCourse.lessons.length) * 100 + "%" }} />
+            {prepHere && !prepHere.failed && (
+              <p className="muted course-progress-note" role="status" aria-live="polite">
+                {prepHere.wait > 0
+                  ? `Lesson 1 is ready. Making the rest while you learn, next one in ${prepHere.wait} seconds. No need to tap.`
+                  : `Lesson 1 is ready. Making ${prepHere.step > target ? "the final exam quiz" : "Lesson " + prepHere.step} while you learn. No need to tap.`}
+              </p>
+            )}
+            {prepHere?.failed && <p className="field-error" role="alert">{prepHere.error}</p>}
+            {needsContinue && (
+              <p className="muted course-progress-note" role="status">
+                {activeCourse.lessons.length} of {target} lessons are ready and saved.{" "}
+                <button className="btn btn-small" onClick={() => continuePreparing(activeCourse)}>Continue making</button>
+              </p>
+            )}
+            <div className="course-progress" role="progressbar" aria-label={`${doneCount} of ${target} lessons done`}
+              aria-valuemin="0" aria-valuemax={target} aria-valuenow={doneCount}>
+              <div className="course-progress-fill" style={{ width: (doneCount / target) * 100 + "%" }} />
             </div>
-            <p className="muted course-progress-note">{doneCount} of {activeCourse.lessons.length} lessons done{courseProgress(activeCourse).final ? ` · Final exam ${courseProgress(activeCourse).final.mastery}%` : ""}</p>
+            <p className="muted course-progress-note">{doneCount} of {target} lessons done{courseProgress(activeCourse).final ? ` · Final exam ${courseProgress(activeCourse).final.mastery}%` : ""}</p>
             <ol className="course-map">
               {activeCourse.lessons.map((l, i) => {
                 const done = lessonMastered(activeCourse, l.id) ? courseProgress(activeCourse).completed?.[l.id] : null;
@@ -1029,6 +1157,19 @@ export default function Home() {
                       onClick={() => openCourseLesson(activeCourse, i)}>
                       {unlocked ? status : "Locked"}
                     </button>
+                  </li>
+                );
+              })}
+              {Array.from({ length: Math.max(0, target - activeCourse.lessons.length) }, (_, k) => {
+                const i = activeCourse.lessons.length + k;
+                return (
+                  <li key={"preparing-" + i} className="course-lesson course-locked">
+                    <span className="course-num" aria-hidden="true">{i + 1}</span>
+                    <div className="lesson-meta">
+                      <h2>Lesson {i + 1}: Preparing</h2>
+                      <p>Making it while you learn. It opens after the lesson before it.</p>
+                    </div>
+                    <button className="btn btn-small" disabled aria-label={`Lesson ${i + 1} preparing`}>Preparing</button>
                   </li>
                 );
               })}
@@ -1067,7 +1208,7 @@ export default function Home() {
       {view === "player" && (
         <section className="wrap player-grid" aria-label="Lesson player">
           <div className="player-main">
-            <p className="eyebrow">Lesson {activeLessonIndex + 1} of {activeCourse.lessons.length} · {activeCourse.title}</p>
+            <p className="eyebrow">Lesson {activeLessonIndex + 1} of {targetLessons(activeCourse)} · {activeCourse.title}</p>
             <h1 className="player-title">{lesson.topic}</h1>
             <p className="player-sub">Plain words · Real example first · Exam line marked</p>
             <p className="sweet-line">Take your time. Pause anytime. One small lesson only.</p>
@@ -1327,7 +1468,9 @@ export default function Home() {
               : passed
                 ? activeLessonIndex + 1 < activeCourse.lessons.length
                   ? <><strong>Lesson {activeLessonIndex + 2} is open.</strong> Rest a little, then continue when you are ready.</>
-                  : <><strong>All lessons done.</strong> The final exam quiz is open on your course map.</>
+                  : activeCourse.finalQuiz?.length
+                    ? <><strong>All lessons done.</strong> The final exam quiz is open on your course map.</>
+                    : <><strong>Sweet.</strong> The next part is still preparing on your course map. No need to tap.</>
                 : <><strong>Pass rule:</strong> 100% mastery. Fix every weak part gently, then the next lesson opens.</>}
           </p>
 
@@ -1335,7 +1478,7 @@ export default function Home() {
             {quizContext === "lesson" && passed && activeLessonIndex + 1 < activeCourse.lessons.length && (
               <button className="btn btn-big" onClick={() => openCourseLesson(activeCourse, activeLessonIndex + 1)}>Next lesson</button>
             )}
-            {quizContext === "lesson" && passed && activeLessonIndex + 1 >= activeCourse.lessons.length && (
+            {quizContext === "lesson" && passed && activeLessonIndex + 1 >= activeCourse.lessons.length && activeCourse.finalQuiz?.length > 0 && (
               <button className="btn btn-big" onClick={startFinalQuiz}>Final exam quiz</button>
             )}
             {quizContext === "lesson" && !passed && (
