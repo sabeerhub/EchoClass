@@ -560,9 +560,10 @@ export default function Home() {
       const lessons = result.lesson
         ? [...current.courseData.lessons, { ...result.lesson, id: courseId + "-lesson-" + step }]
         : current.courseData.lessons;
-      const finished = step === target + 1;
+      const finished = step === target + 1 || Boolean(result.finalQuiz);
       const nextData = {
         ...current.courseData,
+        targetLessons: finished ? lessons.length : target,
         lessons,
         finalQuiz: result.finalQuiz || current.courseData.finalQuiz || null,
         preparing: !finished,
@@ -571,6 +572,7 @@ export default function Home() {
       if (finished) delete nextData.generation; // handout words no longer needed
       current = upsertCourseRecord({ ...current, courseData: nextData });
       current = await syncCourseCloud(current);
+      if (finished) break;
     }
     setPrep(null);
   };
@@ -596,7 +598,7 @@ export default function Home() {
       level: form.level,
       ...(sourceText ? { sourceText: sourceText.slice(0, 30000), sourceKind: handout.kind, sourceName: handout.name, sourcePages: handout.pages || 0 } : {}),
     };
-    const lessonCount = !sourceText ? 12 : sourceText.length > 12000 || (handout.pages || 0) > 12 ? 12 : sourceText.length > 4000 || (handout.pages || 0) > 3 ? 6 : 3;
+    const lessonCount = !sourceText ? (form.topic.trim() ? 3 : 12) : sourceText.length > 12000 || (handout.pages || 0) > 12 ? 12 : sourceText.length > 4000 || (handout.pages || 0) > 3 ? 6 : 3;
     const rest = async (seconds) => {
       for (let left = seconds; left > 0; left--) {
         if (createAbortRef.current) return false;
