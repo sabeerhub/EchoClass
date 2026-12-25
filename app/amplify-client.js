@@ -118,3 +118,27 @@ export async function cloudCreateCourse(record) {
   if (errors?.length) throw new Error(errors[0].message || "Cloud course save failed");
   return data;
 }
+
+// Lesson 1 first: each finished lesson is saved to the cloud course as it
+// is prepared, so a refresh never regenerates or re-burns free quota.
+export async function cloudUpdateCourse(cloudId, record) {
+  const client = await getDataClient();
+  if (!client || !cloudId) return null;
+  const { data, errors } = await client.models.Course.update({
+    id: cloudId,
+    title: record.title,
+    courseName: record.course,
+    level: record.level,
+    courseJson: JSON.stringify(record.courseData),
+  });
+  if (errors?.length) throw new Error(errors[0].message || "Cloud course update failed");
+  return data;
+}
+
+export async function cloudDeleteCourse(cloudId) {
+  const client = await getDataClient();
+  if (!client || !cloudId) return null;
+  const { data, errors } = await client.models.Course.delete({ id: cloudId });
+  if (errors?.length) throw new Error(errors[0].message || "Cloud course delete failed");
+  return data;
+}
