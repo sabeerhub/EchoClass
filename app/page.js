@@ -487,22 +487,32 @@ export default function Home() {
   // retries on the free limit. rest(seconds) shows the countdown and
   // returns false when the student stopped or deleted the course.
   const fetchCourseStep = async (basePayload, step, prevTitles, rest) => {
-    for (let attempt = 1; attempt <= 8; attempt++) {
+    // Free-limit rests and quality retries count separately: a lesson
+    // that needed both must not run out of tries early (live test
+    // 2026-12-25 failed Lesson 3 exactly that way).
+    let limitRests = 0;
+    let qualityRetries = 0;
+    for (let attempt = 1; attempt <= 16; attempt++) {
       let res, data;
       try {
         res = await fetch("/api/lesson", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, step, prevTitles }) });
         data = await res.json().catch(() => ({}));
       } catch {
-        if (attempt >= 3) return { error: "No connection to the course maker. Check your data, then tap Continue making." };
+        qualityRetries++;
+        if (qualityRetries >= 3) return { error: "No connection to the course maker. Check your data, then tap Continue making." };
         if (!(await rest(10))) return { stopped: true };
         continue;
       }
       if (res.ok && data.lesson) return { lesson: data.lesson, title: data.title, analysis: data.analysis };
       if (res.ok && data.finalQuiz) return { finalQuiz: data.finalQuiz };
-      if (res.status === 429 && attempt < 8) {
+      if (res.status === 429 && limitRests < 8) {
+        limitRests++;
         if (!(await rest(Math.min(90, Math.max(30, Number(data.retryAfter) || 30))))) return { stopped: true };
-      } else if (res.status === 502 && attempt < 4) {
-        if (!(await rest(8))) return { stopped: true };
+      } else if (res.status === 502 && qualityRetries < 6) {
+        // A quality retry already burned several model calls, so rest
+        // longer before trying again to stay under the free limit.
+        qualityRetries++;
+        if (!(await rest(25))) return { stopped: true };
       } else {
         return { error: data.error || "Course maker could not finish this lesson. Tap Continue making to resume." };
       }
@@ -532,7 +542,7 @@ export default function Home() {
       setPrep({ courseId, step, wait: 0, failed: false });
       // Pace: rest before each new lesson so a big course stays under
       // the free per-minute limit instead of hitting it mid-course.
-      if (!(await rest(20, step))) { setPrep(null); return; }
+      if (!(await rest(35, step))) { setPrep(null); return; }
       setPrep({ courseId, step, wait: 0, failed: false });
       const result = await fetchCourseStep(
         current.courseData.generation, step,
