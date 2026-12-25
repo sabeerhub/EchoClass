@@ -25,7 +25,7 @@ Most study apps give you more text to read. EchoClass gives you a teacher in you
 ## How it works
 
 1. **Upload** a handout (PDF, PPT, DOC), a photo, or type a course name
-2. **Course is sized to the material** — small topic or photo: 3 lessons; normal handout: 6 lessons; big handout or full course: 12 lessons. Each lesson teaches one clear idea
+2. **Course is sized to the material** — small topic or photo: 3 lessons; normal handout: 6 lessons; big handout or full course: 12 lessons. Each lesson teaches one clear idea. Lesson 1 opens first; the rest prepare paced in the background while you learn, and every finished lesson is saved to your account, so a refresh never regenerates it
 3. **Listen** — a short podcast lesson in plain words: Teacher teaches one concept at a time: real life Nigerian example first, plain simple words, short sentences, common mistake, one exam line to write in the exam hall; Student asks student questions. No textbook reading, no filler
 4. **Answer** — a retrieval quiz from memory checks what you really understood
 5. **Reteach** — only the weak parts, explained simpler, answer again until 100% mastery opens the next lesson
